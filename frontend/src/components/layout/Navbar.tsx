@@ -70,8 +70,8 @@ export function Navbar({
   const visibleNavItems = user?.role === 'MANAGER' ? MANAGER_NAV_ITEMS : EMPLOYEE_NAV_ITEMS
 
   function handleLogout() {
+    navigate('/login', { replace: true, state: null })
     logout()
-    navigate('/login', { replace: true })
   }
 
   return (

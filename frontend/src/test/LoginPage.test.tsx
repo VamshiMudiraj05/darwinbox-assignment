@@ -108,4 +108,57 @@ describe('LoginPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or password')
   })
+
+  it('redirects an employee logging in from a stale manager route (/team) to dashboard overview', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            access_token: 'emp-jwt-token',
+            token_type: 'bearer',
+            expires_in: 3600,
+            user: {
+              id: 'emp-1',
+              employee_id: 'EMP-001',
+              full_name: 'Aarav Sharma',
+              email: 'aarav.sharma@policyflow.demo',
+              role: 'EMPLOYEE',
+              department: 'Engineering',
+              designation: 'Senior Software Engineer',
+              manager_id: 'mgr-1',
+              is_active: true,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+              leave_balance: null,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    )
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <MemoryRouter
+            initialEntries={[{ pathname: '/login', state: { from: { pathname: '/team' } } }]}
+          >
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/" element={<div>Dashboard Home</div>} />
+              <Route path="/team" element={<div>Manager Team Page</div>} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    )
+
+    const quickSignInButtons = screen.getAllByRole('button', { name: /quick sign in/i })
+    fireEvent.click(quickSignInButtons[1])
+
+    await waitFor(() => {
+      expect(screen.getByText('Dashboard Home')).toBeInTheDocument()
+    })
+  })
 })
