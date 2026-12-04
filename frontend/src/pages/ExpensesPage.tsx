@@ -19,12 +19,23 @@ import { DashedCard } from '@/components/ui/DashedCard'
 import { MonoBadge } from '@/components/ui/MonoBadge'
 import { ApiError } from '@/lib/api-client'
 import {
+  AUTO_APPROVAL_THRESHOLD_PAISE,
+  FOOD_DAILY_CAP_PAISE,
+  formatPaiseToInr,
+  parseInrToPaise,
+  TRAVEL_DAILY_CAP_PAISE,
+} from '@/lib/money'
+import {
   useExpenseDetailQuery,
   useExtractExpenseMutation,
   useMyExpensesQuery,
   useSubmitExpenseMutation,
 } from '@/services/expenses'
-import type { ConfirmedExpenseItemInput, ExpenseCategory, ExpenseExtractResponse } from '@/types/expense'
+import type {
+  ConfirmedExpenseItemInput,
+  ExpenseCategory,
+  ExpenseExtractResponse,
+} from '@/types/expense'
 import type { RequestStatus } from '@/types/leave'
 
 const EXAMPLE_DESCRIPTIONS = [
@@ -34,16 +45,78 @@ const EXAMPLE_DESCRIPTIONS = [
   'I spent Rs 2,000 on travel on Monday and Rs 1,800 on travel on Tuesday.',
 ]
 
+const STATUS_FILTERS: readonly ('ALL' | RequestStatus)[] = [
+  'ALL',
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+]
+
 function statusBadgeVariant(status: RequestStatus) {
   if (status === 'APPROVED') return 'success'
   if (status === 'REJECTED') return 'destructive'
   return 'warning'
 }
 
+function evaluateConfirmedItemsPreview(items: ConfirmedExpenseItemInput[]) {
+  if (items.length === 0) {
+    return {
+      totalPaise: 0,
+      hasInvalidAmount: false,
+      dailyExceededMsg: null as string | null,
+      eligibleForAutoApproval: false,
+    }
+  }
+
+  const grouped = new Map<string, { category: ExpenseCategory; date: string; paise: number }>()
+  let totalPaise = 0
+
+  for (const item of items) {
+    const paise = parseInrToPaise(item.amount)
+    if (paise === null) {
+      return {
+        totalPaise: 0,
+        hasInvalidAmount: true,
+        dailyExceededMsg: 'Enter a valid positive INR amount for each line item.',
+        eligibleForAutoApproval: false,
+      }
+    }
+    totalPaise += paise
+    const key = `${item.category}:${item.expense_date}`
+    const current = grouped.get(key)
+    grouped.set(key, {
+      category: item.category,
+      date: item.expense_date,
+      paise: (current?.paise ?? 0) + paise,
+    })
+  }
+
+  for (const entry of grouped.values()) {
+    const cap = entry.category === 'FOOD' ? FOOD_DAILY_CAP_PAISE : TRAVEL_DAILY_CAP_PAISE
+    if (entry.paise > cap) {
+      return {
+        totalPaise,
+        hasInvalidAmount: false,
+        dailyExceededMsg: `${entry.category} total on ${entry.date} (${formatPaiseToInr(entry.paise)}) exceeds the daily cap of ${formatPaiseToInr(cap)}.`,
+        eligibleForAutoApproval: false,
+      }
+    }
+  }
+
+  return {
+    totalPaise,
+    hasInvalidAmount: false,
+    dailyExceededMsg: null,
+    eligibleForAutoApproval: totalPaise <= AUTO_APPROVAL_THRESHOLD_PAISE,
+  }
+}
+
 export function ExpensesPage() {
   const [description, setDescription] = useState('')
   const [extractResult, setExtractResult] = useState<ExpenseExtractResponse | null>(null)
   const [confirmedItems, setConfirmedItems] = useState<ConfirmedExpenseItemInput[]>([])
+  const [isConfirmed, setIsConfirmed] = useState(false)
+  const [statusFilter, setStatusFilter] = useState<'ALL' | RequestStatus>('ALL')
   const [extractError, setExtractError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
@@ -56,9 +129,13 @@ export function ExpensesPage() {
 
   async function handleExtract(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (extractMutation.isPending) {
+      return
+    }
     setExtractError(null)
     setSubmitError(null)
     setSuccessMsg(null)
+    setIsConfirmed(false)
 
     if (description.trim().length < 3) {
       setExtractError('Please enter a plain-English expense description.')
@@ -89,26 +166,29 @@ export function ExpensesPage() {
 
   function handleAddEmptyRow() {
     const todayIso = new Date().toISOString().slice(0, 10)
+    setIsConfirmed(false)
     setConfirmedItems((prev) => [
       ...prev,
       { category: 'FOOD', expense_date: todayIso, amount: '', description: '' },
     ])
   }
 
-  function handleUpdateItem(
-    index: number,
-    patch: Partial<ConfirmedExpenseItemInput>,
-  ) {
+  function handleUpdateItem(index: number, patch: Partial<ConfirmedExpenseItemInput>) {
+    setIsConfirmed(false)
     setConfirmedItems((prev) =>
       prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
     )
   }
 
   function handleRemoveItem(index: number) {
+    setIsConfirmed(false)
     setConfirmedItems((prev) => prev.filter((_, idx) => idx !== index))
   }
 
   async function handleSubmitConfirmed() {
+    if (submitMutation.isPending || !isConfirmed) {
+      return
+    }
     setSubmitError(null)
     setSuccessMsg(null)
 
@@ -136,6 +216,7 @@ export function ExpensesPage() {
       setDescription('')
       setExtractResult(null)
       setConfirmedItems([])
+      setIsConfirmed(false)
     } catch (err) {
       if (err instanceof ApiError) {
         setSubmitError(err.message)
@@ -147,12 +228,17 @@ export function ExpensesPage() {
     }
   }
 
+  const liveEval = evaluateConfirmedItemsPreview(confirmedItems)
+  const allClaims = myExpensesQuery.data ?? []
+  const filteredClaims =
+    statusFilter === 'ALL' ? allClaims : allClaims.filter((c) => c.status === statusFilter)
+
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Employee Self-Service • Plain-English Expenses"
+        eyebrow="Employee Self-Service • My Expenses"
         title="Expense Claims & Policy Guard"
-        description="Describe your FOOD or TRAVEL expenses in plain English. AI/fallback extraction prepares a preview for confirmation; deterministic backend rules enforce all daily caps and approval thresholds."
+        description="Describe your FOOD or TRAVEL expenses in plain English. Review and confirm extracted details before submission; deterministic backend rules enforce all daily caps and approval thresholds."
       />
 
       {/* Policy Limits Strip */}
@@ -175,7 +261,7 @@ export function ExpensesPage() {
             ≤ INR 1,500.00
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            Above INR 1,500 routes to manager approval
+            Valid claims above INR 1,500 require manager approval
           </p>
         </DashedCard>
       </div>
@@ -185,7 +271,7 @@ export function ExpensesPage() {
         <div className="lg:col-span-6 space-y-5">
           <DashedCard className="p-6">
             <div className="mb-4">
-              <MonoBadge className="mb-2">Step 1 • Untrusted Extraction</MonoBadge>
+              <MonoBadge className="mb-2">Step 1 • Extract Details</MonoBadge>
               <h2 className="font-instrument text-2xl font-semibold text-foreground">
                 Describe Your Expense
               </h2>
@@ -250,18 +336,18 @@ export function ExpensesPage() {
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>
-                  {extractMutation.isPending ? 'Extracting...' : 'Extract & Preview Items'}
+                  {extractMutation.isPending ? 'Extracting...' : 'Extract Expense Details'}
                 </span>
               </Button>
             </form>
           </DashedCard>
 
-          {/* Step 2: Confirmation & Policy Validation */}
+          {/* Step 2: Confirmation & Deterministic Policy Preview */}
           {extractResult ? (
             <DashedCard delay={0.05} className="p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <MonoBadge className="mb-1.5">Step 2 • Confirm &amp; Submit</MonoBadge>
+                  <MonoBadge className="mb-1.5">Step 2 • Review &amp; Confirm</MonoBadge>
                   <h3 className="font-instrument text-2xl font-semibold text-foreground">
                     Confirm Extracted Line Items
                   </h3>
@@ -274,18 +360,6 @@ export function ExpensesPage() {
                   {extractResult.warnings.map((w) => (
                     <p key={w}>• {w}</p>
                   ))}
-                </div>
-              ) : null}
-
-              {extractResult.policy_preview_message ? (
-                <div
-                  className={`rounded-xl border p-3 text-xs ${
-                    extractResult.policy_preview_valid
-                      ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
-                      : 'border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
-                  }`}
-                >
-                  {extractResult.policy_preview_message}
                 </div>
               ) : null}
 
@@ -316,8 +390,8 @@ export function ExpensesPage() {
                         }
                         className="w-full rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#1a1a1d] px-2 py-1.5 text-xs"
                       >
-                        <option value="FOOD">FOOD</option>
-                        <option value="TRAVEL">TRAVEL</option>
+                        <option value="FOOD">FOOD (≤ ₹800/d)</option>
+                        <option value="TRAVEL">TRAVEL (≤ ₹2,500/d)</option>
                       </select>
                     </div>
                     <div className="col-span-4 space-y-1">
@@ -357,7 +431,50 @@ export function ExpensesPage() {
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              {/* Total & Deterministic Policy Outcome Preview */}
+              {confirmedItems.length > 0 ? (
+                <div className="rounded-xl border border-black/8 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03] p-3.5 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-foreground">Total Claim Amount</span>
+                    <span className="font-mono text-sm font-bold text-[#c2185b] dark:text-[#f3b9c8]">
+                      {liveEval.hasInvalidAmount ? 'Invalid amount' : formatPaiseToInr(liveEval.totalPaise)}
+                    </span>
+                  </div>
+                  {liveEval.dailyExceededMsg ? (
+                    <p className="font-medium text-red-600 dark:text-red-400">
+                      {liveEval.dailyExceededMsg}
+                    </p>
+                  ) : !extractResult.policy_preview_valid && extractResult.policy_preview_message ? (
+                    <p className="font-medium text-red-600 dark:text-red-400">
+                      {extractResult.policy_preview_message}
+                    </p>
+                  ) : (
+                    <p className="text-emerald-700 dark:text-emerald-300 font-medium">
+                      {liveEval.eligibleForAutoApproval
+                        ? 'Eligible for automatic approval (total ≤ INR 1,500.00 and within daily limits).'
+                        : 'Eligible for submission — routes to manager approval (total > INR 1,500.00).'}
+                    </p>
+                  )}
+                </div>
+              ) : null}
+
+              {/* Explicit Confirmation Required Before Final Submission */}
+              {confirmedItems.length > 0 ? (
+                <label className="flex items-start gap-2.5 rounded-xl border border-black/8 dark:border-white/10 p-3 text-xs text-muted-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isConfirmed}
+                    onChange={(e) => setIsConfirmed(e.target.checked)}
+                    className="mt-0.5 accent-[#c2185b]"
+                  />
+                  <span>
+                    I confirm that the extracted categories, dates, and INR amounts above are
+                    accurate and ready for backend policy validation.
+                  </span>
+                </label>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <Button type="button" variant="outline" size="sm" onClick={handleAddEmptyRow}>
                   <Plus className="h-3.5 w-3.5" />
                   <span>Add Line Item</span>
@@ -367,7 +484,9 @@ export function ExpensesPage() {
                   type="button"
                   variant="rose"
                   size="sm"
-                  disabled={submitMutation.isPending || confirmedItems.length === 0}
+                  disabled={
+                    submitMutation.isPending || confirmedItems.length === 0 || !isConfirmed
+                  }
                   onClick={() => void handleSubmitConfirmed()}
                 >
                   <Send className="h-3.5 w-3.5" />
@@ -382,22 +501,52 @@ export function ExpensesPage() {
 
         {/* Right: Employee Expense History */}
         <div className="lg:col-span-6 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-instrument text-2xl font-semibold text-foreground">
               My Expense Claims
             </h2>
-            <span className="font-mono text-xs text-muted-foreground">
-              {myExpensesQuery.data?.length ?? 0} claim(s)
-            </span>
+
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter expense status">
+              {STATUS_FILTERS.map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setStatusFilter(status)}
+                  className={`glare-button px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                    statusFilter === status
+                      ? 'bg-[#c2185b] text-white shadow-xs'
+                      : 'bg-white dark:bg-[#181818] border border-black/10 dark:border-white/15 text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
           </div>
 
           {myExpensesQuery.isLoading ? (
             <DashedCard>
               <p className="text-sm text-muted-foreground">Loading expense history...</p>
             </DashedCard>
-          ) : myExpensesQuery.data && myExpensesQuery.data.length > 0 ? (
+          ) : myExpensesQuery.isError ? (
+            <DashedCard>
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm text-red-600 dark:text-red-400">
+                  Failed to load expense claims.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void myExpensesQuery.refetch()}
+                >
+                  Retry
+                </Button>
+              </div>
+            </DashedCard>
+          ) : filteredClaims.length > 0 ? (
             <div className="space-y-3.5">
-              {myExpensesQuery.data.map((claim, idx) => {
+              {filteredClaims.map((claim, idx) => {
                 const isExpanded = expandedClaimId === claim.id
                 return (
                   <DashedCard key={claim.id} delay={idx * 0.03}>
@@ -491,7 +640,9 @@ export function ExpensesPage() {
           ) : (
             <DashedCard>
               <p className="text-sm text-muted-foreground">
-                No expense claims submitted yet. Describe an expense on the left to begin.
+                {statusFilter === 'ALL'
+                  ? 'No expense claims submitted yet. Describe an expense on the left to begin.'
+                  : `No ${statusFilter.toLowerCase()} expense claims found.`}
               </p>
             </DashedCard>
           )}

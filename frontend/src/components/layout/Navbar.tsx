@@ -1,7 +1,8 @@
 import {
+  BookOpen,
   CalendarDays,
   ClipboardCheck,
-  FileClock,
+  History,
   LayoutDashboard,
   LogOut,
   Receipt,
@@ -20,17 +21,25 @@ import type { HealthCheckResponse } from '@/types/api'
 
 interface NavItem {
   label: string
-  to?: string
+  shortLabel: string
+  to: string
   icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
-  upcoming?: boolean
+  managerOnly?: boolean
 }
 
-const navItems: NavItem[] = [
-  { label: 'Overview', to: '/', icon: LayoutDashboard },
-  { label: 'Leave', to: '/leaves', icon: CalendarDays },
-  { label: 'Expenses', to: '/expenses', icon: Receipt },
-  { label: 'Approvals', to: '/approvals', icon: ClipboardCheck },
-  { label: 'Audit', icon: FileClock, upcoming: true },
+const ALL_NAV_ITEMS: NavItem[] = [
+  { label: 'Overview', shortLabel: 'Overview', to: '/', icon: LayoutDashboard },
+  { label: 'My Leave', shortLabel: 'Leave', to: '/leaves', icon: CalendarDays },
+  { label: 'My Expenses', shortLabel: 'Expenses', to: '/expenses', icon: Receipt },
+  { label: 'Request History', shortLabel: 'History', to: '/history', icon: History },
+  { label: 'Company Policies', shortLabel: 'Policies', to: '/policies', icon: BookOpen },
+  {
+    label: 'Approvals',
+    shortLabel: 'Approvals',
+    to: '/approvals',
+    icon: ClipboardCheck,
+    managerOnly: true,
+  },
 ]
 
 interface NavbarProps {
@@ -55,6 +64,10 @@ export function Navbar({
   const navigate = useNavigate()
   const { user, logout } = useAuth()
 
+  const visibleNavItems = ALL_NAV_ITEMS.filter(
+    (item) => !item.managerOnly || user?.role === 'MANAGER',
+  )
+
   function handleLogout() {
     logout()
     navigate('/login', { replace: true })
@@ -65,7 +78,7 @@ export function Navbar({
       {/* Top-Left Brand Mark */}
       <NavLink
         to="/"
-        className="fixed top-3.5 left-5 md:top-4 md:left-10 z-50 flex items-center gap-2.5 hover:opacity-80 transition-opacity duration-150 focus:outline-none"
+        className="fixed top-3.5 left-5 md:top-4 md:left-8 z-50 flex items-center gap-2.5 hover:opacity-80 transition-opacity duration-150 focus:outline-none"
         aria-label="PolicyFlow Home"
       >
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#fce7ec] dark:bg-[#2a1720] text-[#c2185b] dark:text-[#f3b9c8] border border-[#f3b9c8]/60 dark:border-[#c2185b]/40 shadow-xs">
@@ -94,33 +107,15 @@ export function Navbar({
       {/* Desktop Top-Right Floating Glass Pill Nav */}
       <nav
         aria-label="Primary navigation"
-        className="hidden md:flex fixed top-4 right-8 lg:right-10 z-50 items-center gap-5 bg-white/75 dark:bg-[#111111]/75 backdrop-blur-md px-5 py-2 rounded-full border border-black/5 dark:border-white/10 shadow-sm"
+        className="hidden md:flex fixed top-4 right-6 lg:right-8 z-50 items-center gap-4 lg:gap-5 bg-white/80 dark:bg-[#111111]/80 backdrop-blur-md px-5 py-2 rounded-full border border-black/5 dark:border-white/10 shadow-sm"
       >
-        {navItems.map((item) => {
-          const isManagerOnly = item.to === '/approvals'
-          const isUnavailable = item.upcoming || !item.to || (isManagerOnly && user?.role !== 'MANAGER')
-          if (isUnavailable) {
-            return (
-              <span
-                key={item.label}
-                title={
-                  isManagerOnly
-                    ? 'Manager role required'
-                    : 'Scheduled for upcoming implementation phase'
-                }
-                className="text-sm font-medium text-gray-400 dark:text-white/35 cursor-not-allowed select-none"
-              >
-                {item.label}
-              </span>
-            )
-          }
-
+        {visibleNavItems.map((item) => {
           const isActive = location.pathname === item.to
           return (
             <NavLink
-              key={item.label}
-              to={item.to!}
-              className={`group relative font-medium text-sm transition-colors duration-150 ${
+              key={item.to}
+              to={item.to}
+              className={`group relative font-medium text-xs lg:text-sm whitespace-nowrap transition-colors duration-150 ${
                 isActive
                   ? 'text-black dark:text-white'
                   : 'text-gray-600 dark:text-white/70 hover:text-black dark:hover:text-white'
@@ -140,19 +135,21 @@ export function Navbar({
 
         <div className="h-4 w-px bg-black/10 dark:bg-white/10" />
 
-        <StatusBanner
-          isLoading={isHealthLoading}
-          isError={isHealthError}
-          status={healthData?.status}
-          database={healthData?.database}
-        />
+        <div className="hidden xl:flex">
+          <StatusBanner
+            isLoading={isHealthLoading}
+            isError={isHealthError}
+            status={healthData?.status}
+            database={healthData?.database}
+          />
+        </div>
 
         {user ? (
-          <div className="flex items-center gap-2.5 pl-1">
+          <div className="flex items-center gap-2">
             <Badge variant={user.role === 'MANAGER' ? 'default' : 'secondary'}>
               {user.role}
             </Badge>
-            <span className="text-xs font-medium text-gray-700 dark:text-white/85 hidden lg:inline">
+            <span className="text-xs font-medium text-gray-700 dark:text-white/85 hidden xl:inline">
               {user.full_name}
             </span>
             <button
@@ -171,40 +168,20 @@ export function Navbar({
       </nav>
 
       {/* Mobile Bottom Floating Dock Bar */}
-      <div className="md:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[340px] max-w-[92vw]">
+      <div className="md:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[350px] max-w-[94vw]">
         <div className="flex items-center justify-between bg-white/85 dark:bg-[#1a1a1a]/85 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.15)] border border-black/5 dark:border-white/10 rounded-[32px] p-1.5 w-full transition-colors duration-200">
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon
-            const isManagerOnly = item.to === '/approvals'
-            const isUnavailable =
-              item.upcoming || !item.to || (isManagerOnly && user?.role !== 'MANAGER')
-            const isActive = Boolean(!isUnavailable && item.to && location.pathname === item.to)
-
-            if (isUnavailable) {
-              return (
-                <span
-                  key={item.label}
-                  aria-label={`${item.label} (Unavailable)`}
-                  title={
-                    isManagerOnly
-                      ? 'Manager role required'
-                      : 'Scheduled for upcoming implementation phase'
-                  }
-                  className="flex items-center justify-center h-10 w-10 rounded-[24px] text-black/25 dark:text-white/25 cursor-not-allowed"
-                >
-                  <Icon size={17} strokeWidth={1.75} />
-                </span>
-              )
-            }
+            const isActive = location.pathname === item.to
 
             return (
               <NavLink
-                key={item.label}
-                to={item.to!}
+                key={item.to}
+                to={item.to}
                 aria-label={item.label}
                 className={`group relative flex items-center justify-center h-10 rounded-[24px] transition-colors duration-150 overflow-hidden ${
                   isActive
-                    ? 'px-3.5 bg-black/10 dark:bg-white/15 gap-1.5'
+                    ? 'px-3 bg-black/10 dark:bg-white/15 gap-1.5'
                     : 'w-10 hover:bg-black/5 dark:hover:bg-white/5'
                 }`}
               >
@@ -228,7 +205,7 @@ export function Navbar({
                       transition={{ duration: 0.2 }}
                       className="font-medium text-xs whitespace-nowrap text-black dark:text-white origin-left"
                     >
-                      {item.label}
+                      {item.shortLabel}
                     </motion.span>
                   ) : null}
                 </AnimatePresence>

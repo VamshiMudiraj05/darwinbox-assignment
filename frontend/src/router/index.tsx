@@ -3,11 +3,13 @@ import { createBrowserRouter } from 'react-router-dom'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { AppShell } from '@/components/layout/AppShell'
 import { ApprovalsPage } from '@/pages/ApprovalsPage'
+import { CompanyPoliciesPage } from '@/pages/CompanyPoliciesPage'
 import { ExpensesPage } from '@/pages/ExpensesPage'
 import { HomePage } from '@/pages/HomePage'
 import { LeavesPage } from '@/pages/LeavesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { RequestHistoryPage } from '@/pages/RequestHistoryPage'
 
 export const router = createBrowserRouter([
   {
@@ -33,6 +35,14 @@ export const router = createBrowserRouter([
       {
         path: 'expenses',
         element: <ExpensesPage />,
+      },
+      {
+        path: 'history',
+        element: <RequestHistoryPage />,
+      },
+      {
+        path: 'policies',
+        element: <CompanyPoliciesPage />,
       },
       {
         path: 'approvals',

@@ -18,7 +18,7 @@ describe('ExpensesPage', () => {
     clearAccessToken()
   })
 
-  it('extracts plain-English expense items for confirmation and submits claim', async () => {
+  it('extracts plain-English expense items, requires confirmation, and submits claim', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -104,12 +104,17 @@ describe('ExpensesPage', () => {
     fireEvent.change(screen.getByLabelText('Plain-English Description'), {
       target: { value: 'I spent Rs 600 on lunch today.' },
     })
-    fireEvent.click(screen.getByRole('button', { name: /extract & preview items/i }))
+    fireEvent.click(screen.getByRole('button', { name: /extract expense details/i }))
 
     expect(await screen.findByText('Confirm Extracted Line Items')).toBeInTheDocument()
     expect(screen.getByDisplayValue('600.00')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /confirm & submit claim/i }))
+    const submitBtn = screen.getByRole('button', { name: /confirm & submit claim/i })
+    expect(submitBtn).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(submitBtn).not.toBeDisabled()
+    fireEvent.click(submitBtn)
 
     await waitFor(() => {
       expect(

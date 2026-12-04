@@ -29,7 +29,7 @@ describe('PolicyFlow application shell and auth routing', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true)
   })
 
-  it('renders authenticated workspace when a valid token is present', async () => {
+  it('renders authenticated employee overview with real backend metrics', async () => {
     setAccessToken('valid-test-token')
 
     vi.stubGlobal(
@@ -63,6 +63,70 @@ describe('PolicyFlow application shell and auth routing', () => {
             ),
           )
         }
+        if (url.endsWith('/leaves/balance')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                total_allocated_days: 20,
+                used_days: 3,
+                reserved_pending_days: 2,
+                available_days: 15,
+                updated_at: new Date().toISOString(),
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        }
+        if (url.endsWith('/leaves/me')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify([
+                {
+                  id: 'leave-1',
+                  employee_id: 'emp-1',
+                  employee: null,
+                  start_date: '2026-12-14',
+                  end_date: '2026-12-15',
+                  leave_type: 'CASUAL',
+                  calculated_working_days: 2,
+                  reason: 'Personal errands',
+                  status: 'PENDING',
+                  manager_remarks: null,
+                  reviewed_by: null,
+                  submitted_at: new Date().toISOString(),
+                  reviewed_at: null,
+                },
+              ]),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        }
+        if (url.endsWith('/expenses/me')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify([
+                {
+                  id: 'exp-1',
+                  employee_id: 'emp-1',
+                  employee: null,
+                  original_description: 'Airport cab and lunch',
+                  total_amount_paise: 125000,
+                  total_amount_inr: 'INR 1,250.00',
+                  currency: 'INR',
+                  status: 'APPROVED',
+                  policy_validation_result: { passed: true },
+                  approval_method: 'AUTO',
+                  manager_remarks: null,
+                  reviewed_by: null,
+                  submitted_at: new Date().toISOString(),
+                  reviewed_at: new Date().toISOString(),
+                  line_items: [],
+                },
+              ]),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        }
         return Promise.resolve(
           new Response(
             JSON.stringify({
@@ -82,8 +146,10 @@ describe('PolicyFlow application shell and auth routing', () => {
     render(<App />)
 
     await waitFor(() => {
-      expect(screen.getByText('Welcome, Aarav Sharma')).toBeInTheDocument()
+      expect(screen.getByText('Welcome back, Aarav Sharma')).toBeInTheDocument()
     })
-    expect(screen.getByText('15 days available')).toBeInTheDocument()
+    expect(await screen.findByText('15d')).toBeInTheDocument()
+    expect((await screen.findAllByText('INR 1,250.00')).length).toBeGreaterThan(0)
+    expect(screen.getByText('Recent Requests')).toBeInTheDocument()
   })
 })
