@@ -69,12 +69,22 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
-        """Normalize legacy postgres:// URLs for SQLAlchemy psycopg driver compatibility."""
+        """Normalize Postgres scheme and percent-encode unescaped '@' in passwords."""
         url = value.strip()
         if url.startswith("postgres://"):
-            return url.replace("postgres://", "postgresql+psycopg://", 1)
-        if url.startswith("postgresql://") and "+psycopg" not in url:
-            return url.replace("postgresql://", "postgresql+psycopg://", 1)
+            url = url.replace("postgres://", "postgresql+psycopg://", 1)
+        elif url.startswith("postgresql://") and "+psycopg" not in url:
+            url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+        if "://" in url and not url.startswith("sqlite"):
+            scheme, rest = url.split("://", 1)
+            authority, slash, tail = rest.partition("/")
+            if authority.count("@") > 1:
+                userinfo, host = authority.rsplit("@", 1)
+                if ":" in userinfo:
+                    user, password = userinfo.split(":", 1)
+                    userinfo = f"{user}:{password.replace('@', '%40')}"
+                url = f"{scheme}://{userinfo}@{host}{slash}{tail}"
         return url
 
     @model_validator(mode="after")

@@ -45,9 +45,11 @@ def test_supabase_postgresql_url_normalization_and_pooler_connect_args() -> None
         environment="production",
         jwt_secret_key="p" * 40,
         cors_origins="https://policyflow.vercel.app",
-        database_url="postgres://postgres.proj:secret@aws-0-ap-south-1.pooler.supabase.com:6543/postgres",
+        database_url=(
+            "postgres://postgres.proj:p@ssword@aws-0-ap-south-1.pooler.supabase.com:6543/postgres"
+        ),
     )
-    assert cfg.database_url.startswith("postgresql+psycopg://")
+    assert cfg.database_url.startswith("postgresql+psycopg://postgres.proj:p%40ssword@")
     assert cfg.is_sqlite is False
 
     args = build_db_connect_args(cfg)
