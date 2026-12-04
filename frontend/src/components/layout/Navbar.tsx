@@ -28,7 +28,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: 'Overview', to: '/', icon: LayoutDashboard },
   { label: 'Leave', to: '/leaves', icon: CalendarDays },
-  { label: 'Expenses', icon: Receipt, upcoming: true },
+  { label: 'Expenses', to: '/expenses', icon: Receipt },
   { label: 'Approvals', to: '/approvals', icon: ClipboardCheck },
   { label: 'Audit', icon: FileClock, upcoming: true },
 ]

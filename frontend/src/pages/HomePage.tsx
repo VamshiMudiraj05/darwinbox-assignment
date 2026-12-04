@@ -1,4 +1,13 @@
-import { ArrowRight, CalendarDays, Database, RefreshCw, Server, Shield, Users } from 'lucide-react'
+import {
+  ArrowRight,
+  CalendarDays,
+  Database,
+  Receipt,
+  RefreshCw,
+  Server,
+  Shield,
+  Users,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -31,6 +40,12 @@ export function HomePage() {
                 <CalendarDays className="h-3.5 w-3.5" />
                 <span>Manage Leave</span>
                 <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+            <Link to="/expenses">
+              <Button variant="outline" size="sm">
+                <Receipt className="h-3.5 w-3.5" />
+                <span>Submit Expense</span>
               </Button>
             </Link>
             {isManager ? (

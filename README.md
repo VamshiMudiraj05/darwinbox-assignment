@@ -150,6 +150,7 @@ npm test
 - `DATABASE_URL`: Defaults to `sqlite:///./policyflow.db`; supports `postgresql+psycopg://...` for production.
 - `CORS_ORIGINS`: Comma-separated list or JSON array of allowed frontend origins.
 - `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`: JWT signing and expiry configuration.
+- `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_SECONDS`: Optional backend-only Gemini API settings for plain-English expense extraction (works with deterministic fallback parser if omitted).
 - `LOG_LEVEL` / `LOG_FORMAT`: Controls structured JSON or text logging.
 
 ### Frontend (`frontend/.env.example`)
