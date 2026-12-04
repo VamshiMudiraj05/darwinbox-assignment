@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertCircle, CalendarDays, CheckCircle2, ShieldAlert, XCircle } from 'lucide-react'
+import { AlertCircle, CalendarDays, CheckCircle2, Receipt, ShieldAlert, XCircle } from 'lucide-react'
 
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -8,6 +8,12 @@ import { DashedCard } from '@/components/ui/DashedCard'
 import { MonoBadge } from '@/components/ui/MonoBadge'
 import { useAuth } from '@/context/auth-context'
 import { ApiError } from '@/lib/api-client'
+import {
+  useApproveExpenseMutation,
+  usePendingExpensesQuery,
+  useRejectExpenseMutation,
+  useTeamExpensesQuery,
+} from '@/services/expenses'
 import {
   useApproveLeaveMutation,
   usePendingLeavesQuery,
@@ -19,12 +25,18 @@ export function ApprovalsPage() {
   const { user } = useAuth()
   const isManager = user?.role === 'MANAGER'
 
-  const pendingQuery = usePendingLeavesQuery(isManager)
-  const teamQuery = useTeamLeavesQuery(isManager)
-  const approveMutation = useApproveLeaveMutation()
-  const rejectMutation = useRejectLeaveMutation()
+  const pendingLeavesQuery = usePendingLeavesQuery(isManager)
+  const teamLeavesQuery = useTeamLeavesQuery(isManager)
+  const approveLeaveMutation = useApproveLeaveMutation()
+  const rejectLeaveMutation = useRejectLeaveMutation()
 
-  const [remarksById, setRemarksById] = useState<Record<string, string>>({})
+  const pendingExpensesQuery = usePendingExpensesQuery(isManager)
+  const teamExpensesQuery = useTeamExpensesQuery(isManager)
+  const approveExpenseMutation = useApproveExpenseMutation()
+  const rejectExpenseMutation = useRejectExpenseMutation()
+
+  const [leaveRemarks, setLeaveRemarks] = useState<Record<string, string>>({})
+  const [expenseRemarks, setExpenseRemarks] = useState<Record<string, string>>({})
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionSuccess, setActionSuccess] = useState<string | null>(null)
 
@@ -36,45 +48,63 @@ export function ApprovalsPage() {
           Manager Role Required
         </h2>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          Only managers can review and decide on assigned team leave requests.
+          Only managers can review and decide on assigned team leave and expense requests.
         </p>
       </DashedCard>
     )
   }
 
-  async function handleDecision(leaveId: string, decision: 'approve' | 'reject') {
+  async function handleLeaveDecision(leaveId: string, decision: 'approve' | 'reject') {
     setActionError(null)
     setActionSuccess(null)
-    const remarks = remarksById[leaveId]
+    const remarks = leaveRemarks[leaveId]
     try {
       if (decision === 'approve') {
-        await approveMutation.mutateAsync({ leaveId, remarks })
+        await approveLeaveMutation.mutateAsync({ leaveId, remarks })
         setActionSuccess('Leave request approved and employee balance updated.')
       } else {
-        await rejectMutation.mutateAsync({ leaveId, remarks })
+        await rejectLeaveMutation.mutateAsync({ leaveId, remarks })
         setActionSuccess('Leave request rejected and reserved balance released.')
       }
     } catch (err) {
-      if (err instanceof ApiError) {
-        setActionError(err.message)
-      } else if (err instanceof Error) {
-        setActionError(err.message)
-      } else {
-        setActionError('Failed to process leave decision.')
-      }
+      setActionError(err instanceof ApiError || err instanceof Error ? err.message : 'Action failed.')
     }
   }
 
-  const isMutating = approveMutation.isPending || rejectMutation.isPending
-  const pendingItems = pendingQuery.data ?? []
-  const historyItems = (teamQuery.data ?? []).filter((item) => item.status !== 'PENDING')
+  async function handleExpenseDecision(claimId: string, decision: 'approve' | 'reject') {
+    setActionError(null)
+    setActionSuccess(null)
+    const remarks = expenseRemarks[claimId]
+    try {
+      if (decision === 'approve') {
+        await approveExpenseMutation.mutateAsync({ claimId, remarks })
+        setActionSuccess('Expense claim approved after policy revalidation.')
+      } else {
+        await rejectExpenseMutation.mutateAsync({ claimId, remarks })
+        setActionSuccess('Expense claim rejected.')
+      }
+    } catch (err) {
+      setActionError(err instanceof ApiError || err instanceof Error ? err.message : 'Action failed.')
+    }
+  }
+
+  const isMutating =
+    approveLeaveMutation.isPending ||
+    rejectLeaveMutation.isPending ||
+    approveExpenseMutation.isPending ||
+    rejectExpenseMutation.isPending
+
+  const pendingLeaves = pendingLeavesQuery.data ?? []
+  const pendingExpenses = pendingExpensesQuery.data ?? []
+  const leaveHistory = (teamLeavesQuery.data ?? []).filter((item) => item.status !== 'PENDING')
+  const expenseHistory = (teamExpensesQuery.data ?? []).filter((item) => item.status !== 'PENDING')
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <PageHeader
         eyebrow="Manager Workbench • Assigned Team"
-        title="Leave Approval Queue"
-        description="Review pending leave requests strictly for your directly assigned employees. Every approval or rejection atomically updates leave balances and writes an audit record."
+        title="Team Approval Queue"
+        description="Review pending leave requests and expense claims above INR 1,500 strictly for your directly assigned employees. Policy limits cannot be overridden."
       />
 
       {actionError ? (
@@ -97,23 +127,23 @@ export function ApprovalsPage() {
         </div>
       ) : null}
 
-      {/* Pending Queue */}
+      {/* Pending Leave Queue */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="font-instrument text-2xl font-semibold text-foreground">
-            Pending Decisions
+            Pending Leave Requests
           </h2>
-          <Badge variant="warning">{pendingItems.length} pending</Badge>
+          <Badge variant="warning">{pendingLeaves.length} pending</Badge>
         </div>
 
-        {pendingQuery.isLoading ? (
+        {pendingLeavesQuery.isLoading ? (
           <DashedCard>
-            <p className="text-sm text-muted-foreground">Loading pending requests...</p>
+            <p className="text-sm text-muted-foreground">Loading pending leave requests...</p>
           </DashedCard>
-        ) : pendingItems.length > 0 ? (
-          <div className="space-y-4">
-            {pendingItems.map((item, idx) => (
-              <DashedCard key={item.id} delay={idx * 0.04}>
+        ) : pendingLeaves.length > 0 ? (
+          <div className="space-y-3.5">
+            {pendingLeaves.map((item, idx) => (
+              <DashedCard key={item.id} delay={idx * 0.03}>
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -142,13 +172,12 @@ export function ApprovalsPage() {
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 lg:min-w-[380px]">
                     <input
                       type="text"
-                      value={remarksById[item.id] ?? ''}
+                      value={leaveRemarks[item.id] ?? ''}
                       onChange={(e) =>
-                        setRemarksById((prev) => ({ ...prev, [item.id]: e.target.value }))
+                        setLeaveRemarks((prev) => ({ ...prev, [item.id]: e.target.value }))
                       }
                       placeholder="Optional remarks..."
-                      aria-label={`Manager remarks for ${item.employee?.full_name ?? item.id}`}
-                      className="flex-1 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1a1a1d] px-3 py-2 text-xs text-foreground focus:border-[#c2185b] dark:focus:border-[#f3b9c8] focus:outline-none"
+                      className="flex-1 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1a1a1d] px-3 py-2 text-xs text-foreground"
                     />
                     <div className="flex items-center gap-2 shrink-0">
                       <Button
@@ -156,7 +185,7 @@ export function ApprovalsPage() {
                         variant="rose"
                         size="sm"
                         disabled={isMutating}
-                        onClick={() => void handleDecision(item.id, 'approve')}
+                        onClick={() => void handleLeaveDecision(item.id, 'approve')}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         <span>Approve</span>
@@ -166,7 +195,7 @@ export function ApprovalsPage() {
                         variant="outline"
                         size="sm"
                         disabled={isMutating}
-                        onClick={() => void handleDecision(item.id, 'reject')}
+                        onClick={() => void handleLeaveDecision(item.id, 'reject')}
                       >
                         <XCircle className="h-3.5 w-3.5" />
                         <span>Reject</span>
@@ -179,48 +208,142 @@ export function ApprovalsPage() {
           </div>
         ) : (
           <DashedCard>
-            <p className="text-sm text-muted-foreground">
-              All caught up! No pending leave requests from your assigned team.
-            </p>
+            <p className="text-sm text-muted-foreground">No pending leave requests.</p>
           </DashedCard>
         )}
       </section>
 
-      {/* Recent Team Decisions */}
+      {/* Pending Expense Queue */}
       <section className="space-y-4">
-        <h2 className="font-instrument text-2xl font-semibold text-foreground">
-          Recent Team Decisions
-        </h2>
+        <div className="flex items-center justify-between">
+          <h2 className="font-instrument text-2xl font-semibold text-foreground">
+            Pending Expense Claims
+          </h2>
+          <Badge variant="warning">{pendingExpenses.length} pending</Badge>
+        </div>
 
-        {historyItems.length > 0 ? (
-          <div className="grid gap-3.5 md:grid-cols-2">
-            {historyItems.map((item) => (
-              <DashedCard key={item.id} className="p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-foreground">
-                    {item.employee?.full_name ?? item.employee_id}
-                  </span>
-                  <Badge variant={item.status === 'APPROVED' ? 'success' : 'destructive'}>
-                    {item.status}
-                  </Badge>
+        {pendingExpensesQuery.isLoading ? (
+          <DashedCard>
+            <p className="text-sm text-muted-foreground">Loading pending expense claims...</p>
+          </DashedCard>
+        ) : pendingExpenses.length > 0 ? (
+          <div className="space-y-3.5">
+            {pendingExpenses.map((claim, idx) => (
+              <DashedCard key={claim.id} delay={idx * 0.03}>
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <MonoBadge variant="sequence">{String(idx + 1).padStart(2, '0')}</MonoBadge>
+                      <span className="text-sm font-semibold text-foreground">
+                        {claim.employee?.full_name ?? claim.employee_id}
+                      </span>
+                      {claim.employee ? (
+                        <Badge variant="secondary">
+                          {claim.employee.employee_id} • {claim.employee.department}
+                        </Badge>
+                      ) : null}
+                      <span className="font-mono text-sm font-bold text-[#c2185b] dark:text-[#f3b9c8]">
+                        {claim.total_amount_inr}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-muted-foreground">{claim.original_description}</p>
+
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {claim.line_items.map((li) => (
+                        <span
+                          key={li.id}
+                          className="inline-flex items-center gap-1 rounded-md bg-black/5 dark:bg-white/8 px-2 py-0.5 font-mono text-[11px]"
+                        >
+                          <Receipt className="h-3 w-3 text-[#c2185b] dark:text-[#f3b9c8]" />
+                          {li.category} • {li.expense_date} • {li.amount_inr}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 lg:min-w-[380px]">
+                    <input
+                      type="text"
+                      value={expenseRemarks[claim.id] ?? ''}
+                      onChange={(e) =>
+                        setExpenseRemarks((prev) => ({ ...prev, [claim.id]: e.target.value }))
+                      }
+                      placeholder="Optional remarks..."
+                      className="flex-1 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1a1a1d] px-3 py-2 text-xs text-foreground"
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        type="button"
+                        variant="rose"
+                        size="sm"
+                        disabled={isMutating}
+                        onClick={() => void handleExpenseDecision(claim.id, 'approve')}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Approve</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isMutating}
+                        onClick={() => void handleExpenseDecision(claim.id, 'reject')}
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        <span>Reject</span>
+                      </Button>
+                    </div>
+                  </div>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {item.leave_type} • {item.start_date} → {item.end_date} (
-                  {item.calculated_working_days}d)
-                </p>
-                {item.manager_remarks ? (
-                  <p className="mt-1.5 text-xs text-muted-foreground italic">
-                    “{item.manager_remarks}”
-                  </p>
-                ) : null}
               </DashedCard>
             ))}
           </div>
         ) : (
           <DashedCard>
-            <p className="text-xs text-muted-foreground">No processed team decisions yet.</p>
+            <p className="text-sm text-muted-foreground">No pending expense claims.</p>
           </DashedCard>
         )}
+      </section>
+
+      {/* Recent Processed Decisions */}
+      <section className="space-y-4">
+        <h2 className="font-instrument text-2xl font-semibold text-foreground">
+          Recent Team Decisions
+        </h2>
+        <div className="grid gap-3.5 md:grid-cols-2">
+          {leaveHistory.map((item) => (
+            <DashedCard key={`leave-${item.id}`} className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-foreground">
+                  {item.employee?.full_name ?? item.employee_id} (Leave)
+                </span>
+                <Badge variant={item.status === 'APPROVED' ? 'success' : 'destructive'}>
+                  {item.status}
+                </Badge>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {item.leave_type} • {item.start_date} → {item.end_date} (
+                {item.calculated_working_days}d)
+              </p>
+            </DashedCard>
+          ))}
+          {expenseHistory.map((claim) => (
+            <DashedCard key={`exp-${claim.id}`} className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-foreground">
+                  {claim.employee?.full_name ?? claim.employee_id} (Expense)
+                </span>
+                <Badge variant={claim.status === 'APPROVED' ? 'success' : 'destructive'}>
+                  {claim.status}
+                </Badge>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {claim.total_amount_inr} • {claim.approval_method}
+              </p>
+            </DashedCard>
+          ))}
+        </div>
       </section>
     </div>
   )
