@@ -1,8 +1,8 @@
 # PolicyFlow — Leave & Expense Management
 
-Enterprise Employee Self-Service (ESS) application built with a modular FastAPI + SQLAlchemy backend and a React + TypeScript + Tailwind CSS frontend.
+Enterprise Employee Self-Service (ESS) application built with a modular FastAPI + SQLAlchemy backend and a React + TypeScript + Tailwind CSS frontend (styled with the `vamshionweb` UI component system).
 
-> **Current Stage:** Phase 1 — Project Foundation. Core infrastructure, configuration, database session management, Alembic migrations, exception handling, structured logging, API versioning (`/api/v1`), frontend routing, TanStack Query, shadcn/ui primitives, and layout shell are in place. Business modules (authentication/RBAC, leave management, expense parsing/policies, manager approvals, and audit trails) are intentionally deferred to subsequent phases.
+> **Current Stage:** Phase 2 — Database Models, Alembic Migrations, Authentication & RBAC. Relational schema, integer-paise monetary helpers, Argon2id password hashing, JWT authentication, role-based access control, idempotent demo seeding, and the login experience are complete. Leave & expense submission/approval business workflows will be implemented in the next phase.
 
 ## Repository Structure
 
@@ -11,16 +11,19 @@ Enterprise Employee Self-Service (ESS) application built with a modular FastAPI 
 ├── backend/
 │   ├── alembic/                  # Alembic migration environment and version scripts
 │   ├── app/
-│   │   ├── api/v1/               # Versioned REST endpoints (/api/v1)
-│   │   ├── core/                 # Settings, DB engine/session, logging, exception handlers
-│   │   ├── models/               # SQLAlchemy ORM models & reusable mixins
-│   │   ├── policies/             # Deterministic policy engine interfaces & rules
+│   │   ├── api/
+│   │   │   ├── dependencies/     # JWT auth & Employee/Manager RBAC FastAPI dependencies
+│   │   │   └── v1/               # Versioned REST endpoints (/api/v1/health, /auth, /users)
+│   │   ├── core/                 # Settings, DB engine/session, logging, exceptions, security
+│   │   ├── db/                   # Idempotent demo seed script (app.db.seed)
+│   │   ├── models/               # SQLAlchemy ORM models & DB check constraints
+│   │   ├── policies/             # Deterministic policy engine interfaces
 │   │   ├── repositories/         # Data-access repository abstractions
 │   │   ├── schemas/              # Pydantic request/response & error envelope schemas
-│   │   ├── services/             # Application service layer
-│   │   ├── utils/                # Shared utility helpers
+│   │   ├── services/             # Auth, RBAC authorization, and health services
+│   │   ├── utils/                # UTC datetime & exact integer-paise money helpers
 │   │   └── main.py               # FastAPI application factory & Swagger setup
-│   ├── tests/                    # Pytest test suite
+│   ├── tests/                    # Pytest suite (health, models/seed, auth & RBAC)
 │   ├── .env.example
 │   ├── alembic.ini
 │   ├── pyproject.toml
@@ -29,15 +32,18 @@ Enterprise Employee Self-Service (ESS) application built with a modular FastAPI 
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── layout/           # AppShell, PageHeader, StatusBanner
-│   │   │   └── ui/               # shadcn/ui foundation components
+│   │   │   ├── auth/             # ProtectedRoute guard
+│   │   │   ├── layout/           # AppShell, Navbar, Footer, PageHeader, StatusBanner
+│   │   │   └── ui/               # vamshionweb + shadcn/ui components (ThemeToggle, DashedCard, MonoBadge, Button, Badge, Card)
 │   │   ├── config/               # Typed Vite environment variables
-│   │   ├── lib/                  # API client, TanStack Query client, className helper
-│   │   ├── pages/                # Route-level page components
+│   │   ├── context/              # AuthContext + TanStack Query session state
+│   │   ├── hooks/                # Theme persistence hook
+│   │   ├── lib/                  # API client (Bearer injection), token storage, QueryClient
+│   │   ├── pages/                # LoginPage (with demo selector), HomePage, NotFoundPage
 │   │   ├── router/               # React Router configuration
-│   │   ├── services/             # API query/mutation hooks
+│   │   ├── services/             # Auth & health API hooks
 │   │   ├── test/                 # Vitest + Testing Library setup & tests
-│   │   └── types/                # Shared TypeScript API contracts
+│   │   └── types/                # Shared TypeScript API & auth contracts
 │   ├── .env.example
 │   ├── components.json
 │   ├── package.json
@@ -63,10 +69,16 @@ pip install -r requirements-dev.txt
 copy .env.example .env
 ```
 
-Run database migrations (once models/migrations are added):
+Apply database migrations:
 
 ```powershell
 alembic upgrade head
+```
+
+Optionally populate assessment demo data (idempotent — safe to re-run, never resets existing user data, and **never** runs automatically on app startup):
+
+```powershell
+python -m app.db.seed
 ```
 
 Start the API server:
@@ -89,6 +101,19 @@ npm run dev
 ```
 
 - Web app: `http://localhost:5173`
+
+## Authentication & Demo Credentials
+
+### Production Authentication vs. Demo Accounts
+- **Production Authentication**: Uses Argon2id password hashes stored in `users.password_hash`, signed HS256 JWT tokens (`Authorization: Bearer <token>`) with expiration (`ACCESS_TOKEN_EXPIRE_MINUTES`), and strict server-side RBAC checks (`EMPLOYEE` self-access only; `MANAGER` access scoped to directly assigned employees). In production (`ENVIRONMENT=production`), set a strong random `JWT_SECRET_KEY`, point `DATABASE_URL` to PostgreSQL, and **do not** run the demo seed script.
+- **Demo Accounts (Assessment / Local Development Only)**: Seeded explicitly via `python -m app.db.seed` and exposed in the Login page's **Quick Demo Account Selector** for convenient evaluation. All demo accounts share the password `Password@123`:
+
+| Employee ID | Full Name | Role | Department | Email |
+|---|---|---|---|---|
+| `MGR-001` | Priya Nair | `MANAGER` | Engineering | `priya.nair@policyflow.demo` |
+| `EMP-001` | Aarav Sharma | `EMPLOYEE` | Engineering | `aarav.sharma@policyflow.demo` |
+| `EMP-002` | Meera Krishnan | `EMPLOYEE` | Product | `meera.krishnan@policyflow.demo` |
+| `EMP-003` | Rohan Verma | `EMPLOYEE` | Finance | `rohan.verma@policyflow.demo` |
 
 ## Verification & Quality Checks
 
@@ -114,6 +139,7 @@ npm test
 ### Backend (`backend/.env.example`)
 - `DATABASE_URL`: Defaults to `sqlite:///./policyflow.db`; supports `postgresql+psycopg://...` for production.
 - `CORS_ORIGINS`: Comma-separated list or JSON array of allowed frontend origins.
+- `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`: JWT signing and expiry configuration.
 - `LOG_LEVEL` / `LOG_FORMAT`: Controls structured JSON or text logging.
 
 ### Frontend (`frontend/.env.example`)
