@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -27,34 +29,199 @@
 }
 
 :root {
-  --radius: 0.5rem;
-  --background: oklch(0.985 0.002 247.8);
-  --foreground: oklch(0.145 0.015 256.8);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0.015 256.8);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0.015 256.8);
-  --primary: oklch(0.24 0.04 256.8);
-  --primary-foreground: oklch(0.985 0.002 247.8);
-  --secondary: oklch(0.95 0.008 247.8);
-  --secondary-foreground: oklch(0.24 0.04 256.8);
-  --muted: oklch(0.95 0.008 247.8);
-  --muted-foreground: oklch(0.5 0.02 256.8);
-  --accent: oklch(0.94 0.012 247.8);
-  --accent-foreground: oklch(0.24 0.04 256.8);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.9 0.01 250);
-  --input: oklch(0.9 0.01 250);
-  --ring: oklch(0.45 0.06 256.8);
+  --radius: 0.75rem;
+  --background: #fffefd;
+  --foreground: #181818;
+  --card: #ffffff;
+  --card-foreground: #181818;
+  --popover: #ffffff;
+  --popover-foreground: #181818;
+  --primary: #c2185b;
+  --primary-foreground: #ffffff;
+  --secondary: #fdf0f4;
+  --secondary-foreground: #c2185b;
+  --muted: #f5f3f4;
+  --muted-foreground: #6b6375;
+  --accent: #fce7ec;
+  --accent-foreground: #c2185b;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: rgba(0, 0, 0, 0.08);
+  --input: rgba(0, 0, 0, 0.12);
+  --ring: #c2185b;
+  --scrollbar-track: #f7e8ec66;
+  --scrollbar-thumb: #f3b9c8;
+  --scrollbar-thumb-hover: #e8a2b5;
+}
+
+.dark {
+  --background: #0b0b0d;
+  --foreground: #ededed;
+  --card: #141414;
+  --card-foreground: #ededed;
+  --popover: #141414;
+  --popover-foreground: #ededed;
+  --primary: #f3b9c8;
+  --primary-foreground: #181818;
+  --secondary: #25181f;
+  --secondary-foreground: #f3b9c8;
+  --muted: #1b1b1f;
+  --muted-foreground: #a1a1aa;
+  --accent: #2a1720;
+  --accent-foreground: #f3b9c8;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.15);
+  --ring: #f3b9c8;
+  --scrollbar-track: rgba(0, 0, 0, 0.2);
+  --scrollbar-thumb: #a55f79;
+  --scrollbar-thumb-hover: #b96e89;
 }
 
 @layer base {
   * {
     @apply border-border;
   }
+
+  html {
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    overflow-x: hidden;
+    transition-property: color, background-color, border-color;
+    transition-duration: 0.25s;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
+}
+
+/* vamshionweb Typography Utilities */
+.font-signature {
+  font-family: 'Yellowtail', cursive;
+}
+
+.font-instrument {
+  font-family: 'Instrument Serif', Georgia, serif;
+}
+
+.font-instrument-sans {
+  font-family: 'Instrument Sans', 'Inter', sans-serif;
+}
+
+.font-mono {
+  font-family: 'Space Mono', monospace;
+}
+
+/* vamshionweb Backgrounds & Gradients */
+.bg-radial-blush {
+  background: radial-gradient(circle at 80% 20%, rgba(247, 232, 236, 0.85) 0%, rgba(255, 254, 253, 0) 60%);
+}
+
+.dark .bg-radial-blush {
+  background: radial-gradient(circle at 80% 20%, rgba(194, 24, 91, 0.16) 0%, rgba(11, 11, 13, 0) 60%);
+}
+
+.bg-project-grid {
+  background-image:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.035) 1px, transparent 1px),
+    linear-gradient(rgba(0, 0, 0, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.dark .bg-project-grid {
+  background-image:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+}
+
+/* vamshionweb Dashed Border Card Animation */
+.dashed-border-anim {
+  border: 1.5px dashed rgba(0, 0, 0, 0.12);
+  transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.dashed-border-anim:hover {
+  border-color: rgba(243, 185, 200, 0.95);
+  transform: translateY(-2px);
+}
+
+.dark .dashed-border-anim {
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.dark .dashed-border-anim:hover {
+  border-color: rgba(243, 185, 200, 0.65);
+}
+
+/* vamshionweb Glare Button Effect */
+.glare-button {
+  position: relative;
+  overflow: hidden;
+}
+
+.glare-button::after {
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  width: 50%;
+  height: 100%;
+  transition: left 0.65s ease;
+  position: absolute;
+  top: 0;
+  left: -75%;
+  transform: skew(-20deg);
+}
+
+.glare-button:hover::after {
+  left: 125%;
+}
+
+/* vamshionweb Liquid Chrome Border */
+@keyframes liquidChrome {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.liquid-chrome-border {
+  background: linear-gradient(110deg, #ffb7c5 0%, #ffffff 25%, #e8a2b5 50%, #ffffff 75%, #ffb7c5 100%) 0 0 / 200% 200%;
+  animation: 3s ease-in-out infinite liquidChrome;
+}
+
+.dark .liquid-chrome-border {
+  background: linear-gradient(110deg, #c2185b 0%, #ffb7c5 25%, #7a2f4d 50%, #ffb7c5 75%, #c2185b 100%) 0 0 / 200% 200%;
+  animation: 3s ease-in-out infinite liquidChrome;
+}
+
+.shadow-soft {
+  box-shadow: 0 14px 40px -10px rgba(0, 0, 0, 0.08);
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
 }
