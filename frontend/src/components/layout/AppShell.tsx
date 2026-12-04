@@ -23,8 +23,8 @@ export function AppShell() {
         isHealthError={isError}
       />
 
-      <main className="relative z-10 flex-1 pt-24 md:pt-28 pb-16 px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-5xl">
+      <main className="relative z-10 flex-1 pt-8 md:pt-10 pb-24 md:pb-16 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl">
           <Outlet />
         </div>
       </main>
