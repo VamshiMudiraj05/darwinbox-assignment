@@ -60,6 +60,16 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
     app.include_router(api_v1_router, prefix=settings.api_v1_prefix)
 
+    @app.get("/", include_in_schema=False)
+    def root() -> dict[str, str]:
+        return {
+            "service": settings.app_name,
+            "version": settings.app_version,
+            "status": "running",
+            "health": f"{settings.api_v1_prefix}/health",
+            "docs": "/docs",
+        }
+
     return app
 
 

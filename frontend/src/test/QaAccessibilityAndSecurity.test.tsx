@@ -5,6 +5,7 @@ import { vi } from 'vitest'
 
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { AuthProvider } from '@/context/AuthContext'
+import { normalizeApiBaseUrl } from '@/config/env'
 import { clearAccessToken, setAccessToken } from '@/lib/auth-storage'
 import { queryClient } from '@/lib/query-client'
 import { ApprovalsPage } from '@/pages/ApprovalsPage'
@@ -310,5 +311,18 @@ describe('QA Frontend Accessibility, Route Guards & Security', () => {
     expect(
       await screen.findByText(/Eligible for automatic approval/i),
     ).toBeInTheDocument()
+  })
+
+  it('normalizes VITE_API_BASE_URL cleanly whether or not /api/v1 is included', () => {
+    expect(normalizeApiBaseUrl(undefined)).toBe('http://localhost:8000/api/v1')
+    expect(normalizeApiBaseUrl('https://policyflow-api-9iv3.onrender.com')).toBe(
+      'https://policyflow-api-9iv3.onrender.com/api/v1',
+    )
+    expect(normalizeApiBaseUrl('https://policyflow-api-9iv3.onrender.com/')).toBe(
+      'https://policyflow-api-9iv3.onrender.com/api/v1',
+    )
+    expect(normalizeApiBaseUrl('https://policyflow-api-9iv3.onrender.com/api/v1/')).toBe(
+      'https://policyflow-api-9iv3.onrender.com/api/v1',
+    )
   })
 })

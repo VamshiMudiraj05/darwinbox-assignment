@@ -19,7 +19,8 @@ PolicyFlow solves both by strictly separating **untrusted natural-language extra
 ## 3. Live Application URL
 
 - **Vercel Frontend (verified HTTP 200):** [https://darwinbox-assignment.vercel.app](https://darwinbox-assignment.vercel.app)
-- **Hosted Backend & Database:** Configured for **Render** (`render.yaml`, FastAPI `/api/v1/health`) backed by **Supabase PostgreSQL** (schema migrated to `519d3fc4f2a7 (head)`). Configure `VITE_API_BASE_URL` on Vercel and `CORS_ORIGINS` on Render to link your live Render service URL.
+- **Render Backend API (verified HTTP 200):** [https://policyflow-api-9iv3.onrender.com/api/v1/health](https://policyflow-api-9iv3.onrender.com/api/v1/health) (`Swagger`: `https://policyflow-api-9iv3.onrender.com/docs`)
+- **Database:** Hosted PostgreSQL on **Supabase** (schema migrated to `519d3fc4f2a7 (head)`).
 
 ## 4. Application Screenshots
 
