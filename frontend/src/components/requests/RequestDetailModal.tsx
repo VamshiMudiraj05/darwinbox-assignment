@@ -327,6 +327,7 @@ function RequestDetailModalBody({
 
               <textarea
                 rows={2}
+                maxLength={1000}
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
                 placeholder="Approval remarks (optional) or rejection reason (required)..."

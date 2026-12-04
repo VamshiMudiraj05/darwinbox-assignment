@@ -15,9 +15,14 @@ def _parse_positive_decimal(value: Any) -> Decimal:
         dec = value if isinstance(value, Decimal) else Decimal(str(value).replace(",", "").strip())
     except (InvalidOperation, ValueError) as exc:
         raise ValueError("Amount must be a valid decimal number.") from exc
-    if not dec.is_finite() or dec <= Decimal("0"):
+    if not dec.is_finite():
+        raise ValueError("Amount must be a valid finite decimal number.")
+    normalized = dec.quantize(Decimal("0.01"))
+    if normalized != dec:
+        raise ValueError("Expense amount must have at most 2 decimal places (paise precision).")
+    if normalized <= Decimal("0"):
         raise ValueError("Expense amount must be greater than zero.")
-    return dec.quantize(Decimal("0.01"))
+    return normalized
 
 
 class ExtractedLineItem(BaseModel):

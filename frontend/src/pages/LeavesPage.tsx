@@ -283,6 +283,7 @@ export function LeavesPage() {
                 <textarea
                   id="leave-reason"
                   rows={3}
+                  maxLength={1000}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   placeholder="Describe the reason for your leave request..."
