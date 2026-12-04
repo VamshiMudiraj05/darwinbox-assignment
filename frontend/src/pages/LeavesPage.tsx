@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   FileClock,
+  RefreshCw,
   Send,
   XCircle,
 } from 'lucide-react'
@@ -25,6 +26,12 @@ import {
 import type { LeaveType, RequestStatus } from '@/types/leave'
 
 const LEAVE_TYPES: readonly LeaveType[] = ['ANNUAL', 'SICK', 'CASUAL', 'UNPAID']
+const STATUS_FILTERS: readonly ('ALL' | RequestStatus)[] = [
+  'ALL',
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+]
 
 function statusBadgeVariant(status: RequestStatus) {
   if (status === 'APPROVED') return 'success'
@@ -37,6 +44,7 @@ export function LeavesPage() {
   const [endDate, setEndDate] = useState('')
   const [leaveType, setLeaveType] = useState<LeaveType>('ANNUAL')
   const [reason, setReason] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | RequestStatus>('ALL')
   const [formError, setFormError] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [expandedLeaveId, setExpandedLeaveId] = useState<string | null>(null)
@@ -49,6 +57,9 @@ export function LeavesPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitMutation.isPending) {
+      return
+    }
     setFormError(null)
     setSuccessMsg(null)
 
@@ -87,39 +98,58 @@ export function LeavesPage() {
 
   const bal = balanceQuery.data
   const preview = previewQuery.data
+  const projectedRemaining =
+    bal && preview && preview.is_valid ? bal.available_days - preview.working_days : null
+
+  const allLeaves = myLeavesQuery.data ?? []
+  const filteredLeaves =
+    statusFilter === 'ALL' ? allLeaves : allLeaves.filter((item) => item.status === statusFilter)
 
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Employee Self-Service • Leave Management"
+        eyebrow="Employee Self-Service • My Leave"
         title="Leave Requests & Balance"
         description="Weekends (Saturday & Sunday) are excluded automatically on the backend. Available days update atomically on submission, approval, and rejection."
       />
+
+      {balanceQuery.isError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs text-red-700 dark:text-red-300"
+        >
+          <span>Unable to load your leave balance right now.</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => void balanceQuery.refetch()}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Retry</span>
+          </Button>
+        </div>
+      ) : null}
 
       {/* Balance Metrics */}
       <div className="grid gap-4 sm:grid-cols-4">
         <DashedCard delay={0.03}>
           <span className="font-mono text-xs text-muted-foreground">TOTAL ALLOCATED</span>
           <div className="mt-2 text-2xl font-bold text-foreground">
-            {bal ? `${bal.total_allocated_days}d` : '—'}
+            {balanceQuery.isLoading ? '—' : bal ? `${bal.total_allocated_days}d` : '—'}
           </div>
         </DashedCard>
         <DashedCard delay={0.06}>
           <span className="font-mono text-xs text-muted-foreground">USED DAYS</span>
           <div className="mt-2 text-2xl font-bold text-foreground">
-            {bal ? `${bal.used_days}d` : '—'}
+            {balanceQuery.isLoading ? '—' : bal ? `${bal.used_days}d` : '—'}
           </div>
         </DashedCard>
         <DashedCard delay={0.09}>
           <span className="font-mono text-xs text-muted-foreground">RESERVED PENDING</span>
           <div className="mt-2 text-2xl font-bold text-amber-600 dark:text-amber-400">
-            {bal ? `${bal.reserved_pending_days}d` : '—'}
+            {balanceQuery.isLoading ? '—' : bal ? `${bal.reserved_pending_days}d` : '—'}
           </div>
         </DashedCard>
         <DashedCard delay={0.12}>
           <span className="font-mono text-xs text-[#c2185b] dark:text-[#f3b9c8]">AVAILABLE</span>
           <div className="mt-2 text-2xl font-bold text-[#c2185b] dark:text-[#f3b9c8]">
-            {bal ? `${bal.available_days}d` : '—'}
+            {balanceQuery.isLoading ? '—' : bal ? `${bal.available_days}d` : '—'}
           </div>
         </DashedCard>
       </div>
@@ -205,8 +235,13 @@ export function LeavesPage() {
                       </div>
                       <p className="text-muted-foreground">
                         {preview.total_calendar_days} calendar day(s) • {preview.weekend_days}{' '}
-                        weekend day(s) excluded
+                        weekend day(s) excluded (Saturdays &amp; Sundays do not count)
                       </p>
+                      {projectedRemaining !== null ? (
+                        <p className="font-medium text-emerald-700 dark:text-emerald-300">
+                          Remaining balance after submission: {projectedRemaining} day(s)
+                        </p>
+                      ) : null}
                       {!preview.is_valid && preview.validation_message ? (
                         <p className="font-medium text-red-600 dark:text-red-400">
                           {preview.validation_message}
@@ -268,24 +303,54 @@ export function LeavesPage() {
           </DashedCard>
         </div>
 
-        {/* Personal Leave History */}
+        {/* Personal Leave History with Status Filters */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-instrument text-2xl font-semibold text-foreground">
               My Leave History
             </h2>
-            <span className="font-mono text-xs text-muted-foreground">
-              {myLeavesQuery.data?.length ?? 0} request(s)
-            </span>
+
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter leave status">
+              {STATUS_FILTERS.map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setStatusFilter(status)}
+                  className={`glare-button px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                    statusFilter === status
+                      ? 'bg-[#c2185b] text-white shadow-xs'
+                      : 'bg-white dark:bg-[#181818] border border-black/10 dark:border-white/15 text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
           </div>
 
           {myLeavesQuery.isLoading ? (
             <DashedCard>
               <p className="text-sm text-muted-foreground">Loading leave history...</p>
             </DashedCard>
-          ) : myLeavesQuery.data && myLeavesQuery.data.length > 0 ? (
+          ) : myLeavesQuery.isError ? (
+            <DashedCard>
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm text-red-600 dark:text-red-400">
+                  Failed to load leave history.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void myLeavesQuery.refetch()}
+                >
+                  Retry
+                </Button>
+              </div>
+            </DashedCard>
+          ) : filteredLeaves.length > 0 ? (
             <div className="space-y-3.5">
-              {myLeavesQuery.data.map((item, idx) => {
+              {filteredLeaves.map((item, idx) => {
                 const isExpanded = expandedLeaveId === item.id
                 return (
                   <DashedCard key={item.id} delay={idx * 0.03}>
@@ -369,7 +434,9 @@ export function LeavesPage() {
           ) : (
             <DashedCard>
               <p className="text-sm text-muted-foreground">
-                No leave requests submitted yet. Use the form to create your first request.
+                {statusFilter === 'ALL'
+                  ? 'No leave requests submitted yet. Use the form to create your first request.'
+                  : `No ${statusFilter.toLowerCase()} leave requests found.`}
               </p>
             </DashedCard>
           )}
