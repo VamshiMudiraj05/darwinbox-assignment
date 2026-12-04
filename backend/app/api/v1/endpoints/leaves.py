@@ -90,10 +90,15 @@ def list_pending_leave_requests(
 )
 def list_team_leave_requests(
     status_filter: RequestStatus | None = Query(default=None, alias="status"),
+    employee_id: str | None = Query(default=None),
     manager: User = Depends(require_manager),
     db: Session = Depends(get_db),
 ) -> list[LeaveRequestResponse]:
-    return LeaveService(db).list_team_leaves_for_manager(manager, status=status_filter)
+    return LeaveService(db).list_team_leaves_for_manager(
+        manager,
+        status=status_filter,
+        employee_id=employee_id,
+    )
 
 
 @router.get(

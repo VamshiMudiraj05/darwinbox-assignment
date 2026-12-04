@@ -27,6 +27,7 @@ from app.policies.expense_policy import (
 )
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.expense_repository import ExpenseRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.expense import (
     ExpenseClaimDetailResponse,
     ExpenseClaimResponse,
@@ -56,6 +57,7 @@ class ExpenseService:
         self.settings = settings or get_settings()
         self.expenses = ExpenseRepository(db)
         self.audits = AuditRepository(db)
+        self.users = UserRepository(db)
         self.policy = ExpensePolicyEngine()
         self.extraction_service = extraction_service or ExpenseExtractionService(
             settings=self.settings
@@ -326,8 +328,22 @@ class ExpenseService:
         self,
         manager: User,
         status: RequestStatus | None = None,
+        employee_id: str | None = None,
     ) -> list[ExpenseClaimResponse]:
-        claims = self.expenses.list_for_manager(manager.id, status=status)
+        if employee_id is not None:
+            target = self.users.get_by_id_with_balance(employee_id)
+            if target is None:
+                raise NotFoundException(
+                    message="Employee not found.",
+                    code="USER_NOT_FOUND",
+                )
+            AuthorizationService.assert_can_view_employee_profile(actor=manager, target=target)
+
+        claims = self.expenses.list_for_manager(
+            manager.id,
+            status=status,
+            employee_id=employee_id,
+        )
         return [self._serialize_claim(claim) for claim in claims]
 
     def get_claim_detail(
@@ -428,6 +444,12 @@ class ExpenseService:
                         f"This claim is already {claim.status}."
                     ),
                     code="EXPENSE_ALREADY_PROCESSED",
+                )
+
+            if target_status == RequestStatus.REJECTED and not (manager_remarks or "").strip():
+                raise PolicyViolationException(
+                    message="A reason is required when rejecting an expense claim.",
+                    code="REJECTION_REASON_REQUIRED",
                 )
 
             updated_validation: dict[str, object] | None = None

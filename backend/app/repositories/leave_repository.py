@@ -170,6 +170,7 @@ class LeaveRepository(BaseRepository[LeaveRequest]):
         self,
         manager_id: str,
         status: RequestStatus | None = None,
+        employee_id: str | None = None,
     ) -> list[LeaveRequest]:
         stmt = (
             select(LeaveRequest)
@@ -177,6 +178,8 @@ class LeaveRepository(BaseRepository[LeaveRequest]):
             .options(joinedload(LeaveRequest.employee), joinedload(LeaveRequest.reviewer))
             .where(User.manager_id == manager_id, User.is_active.is_(True))
         )
+        if employee_id is not None:
+            stmt = stmt.where(LeaveRequest.employee_id == employee_id)
         if status is not None:
             stmt = stmt.where(LeaveRequest.status == status.value)
         stmt = stmt.order_by(LeaveRequest.submitted_at.desc())
