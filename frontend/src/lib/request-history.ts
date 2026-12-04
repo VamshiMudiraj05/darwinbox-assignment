@@ -14,6 +14,10 @@ export interface UnifiedRequestRow {
   submittedAt: string
   reviewedAt: string | null
   managerRemarks: string | null
+  employeeId: string
+  employeeCode: string | null
+  employeeName: string | null
+  department: string | null
   searchableText: string
 }
 
@@ -32,6 +36,10 @@ export function buildUnifiedRequestRows(
     submittedAt: leave.submitted_at,
     reviewedAt: leave.reviewed_at,
     managerRemarks: leave.manager_remarks,
+    employeeId: leave.employee_id,
+    employeeCode: leave.employee?.employee_id ?? null,
+    employeeName: leave.employee?.full_name ?? null,
+    department: leave.employee?.department ?? null,
     searchableText: [
       leave.id,
       'leave',
@@ -41,6 +49,9 @@ export function buildUnifiedRequestRows(
       leave.reason,
       leave.status,
       leave.manager_remarks ?? '',
+      leave.employee?.full_name ?? '',
+      leave.employee?.employee_id ?? '',
+      leave.employee?.department ?? '',
     ]
       .join(' ')
       .toLowerCase(),
@@ -59,6 +70,10 @@ export function buildUnifiedRequestRows(
       submittedAt: claim.submitted_at,
       reviewedAt: claim.reviewed_at,
       managerRemarks: claim.manager_remarks,
+      employeeId: claim.employee_id,
+      employeeCode: claim.employee?.employee_id ?? null,
+      employeeName: claim.employee?.full_name ?? null,
+      department: claim.employee?.department ?? null,
       searchableText: [
         claim.id,
         'expense',
@@ -67,6 +82,9 @@ export function buildUnifiedRequestRows(
         claim.status,
         claim.approval_method,
         claim.manager_remarks ?? '',
+        claim.employee?.full_name ?? '',
+        claim.employee?.employee_id ?? '',
+        claim.employee?.department ?? '',
         ...claim.line_items.map((i) => `${i.category} ${i.expense_date} ${i.amount_inr}`),
       ]
         .join(' ')

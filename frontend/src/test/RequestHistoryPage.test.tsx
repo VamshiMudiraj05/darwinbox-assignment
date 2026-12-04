@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
 
+import { AuthProvider } from '@/context/AuthContext'
 import { clearAccessToken, setAccessToken } from '@/lib/auth-storage'
 import { queryClient } from '@/lib/query-client'
 import { RequestHistoryPage } from '@/pages/RequestHistoryPage'
@@ -23,6 +24,27 @@ describe('RequestHistoryPage', () => {
       'fetch',
       vi.fn((input: RequestInfo | URL) => {
         const url = String(input)
+        if (url.endsWith('/auth/me')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                id: 'emp-1',
+                employee_id: 'EMP-001',
+                full_name: 'Aarav Sharma',
+                email: 'aarav.sharma@policyflow.demo',
+                role: 'EMPLOYEE',
+                department: 'Engineering',
+                designation: 'Senior Software Engineer',
+                manager_id: 'mgr-1',
+                is_active: true,
+                created_at: '2026-12-01T00:00:00Z',
+                updated_at: '2026-12-01T00:00:00Z',
+                leave_balance: null,
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        }
         if (url.endsWith('/leaves/me')) {
           return Promise.resolve(
             new Response(
@@ -136,9 +158,11 @@ describe('RequestHistoryPage', () => {
 
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <RequestHistoryPage />
-        </MemoryRouter>
+        <AuthProvider>
+          <MemoryRouter>
+            <RequestHistoryPage />
+          </MemoryRouter>
+        </AuthProvider>
       </QueryClientProvider>,
     )
 

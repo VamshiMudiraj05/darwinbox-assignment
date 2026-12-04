@@ -28,8 +28,10 @@ export function fetchPendingExpenses(): Promise<ExpenseClaimItem[]> {
   return apiClient.get<ExpenseClaimItem[]>('/expenses/pending')
 }
 
-export function fetchTeamExpenses(): Promise<ExpenseClaimItem[]> {
-  return apiClient.get<ExpenseClaimItem[]>('/expenses/team')
+export function fetchTeamExpenses(employeeId?: string): Promise<ExpenseClaimItem[]> {
+  return apiClient.get<ExpenseClaimItem[]>('/expenses/team', {
+    params: employeeId ? { employee_id: employeeId } : undefined,
+  })
 }
 
 export function fetchExpenseDetail(claimId: string): Promise<ExpenseClaimDetail> {
@@ -69,10 +71,10 @@ export function usePendingExpensesQuery(enabled: boolean) {
   })
 }
 
-export function useTeamExpensesQuery(enabled: boolean) {
+export function useTeamExpensesQuery(enabled: boolean, employeeId?: string) {
   return useQuery({
-    queryKey: teamExpensesQueryKey,
-    queryFn: fetchTeamExpenses,
+    queryKey: [...teamExpensesQueryKey, employeeId ?? 'all'],
+    queryFn: () => fetchTeamExpenses(employeeId),
     enabled,
   })
 }
@@ -97,6 +99,7 @@ export function useSubmitExpenseMutation() {
     mutationFn: submitExpenseClaim,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['expenses'] })
+      void queryClient.invalidateQueries({ queryKey: ['audit'] })
     },
   })
 }
@@ -108,6 +111,7 @@ export function useApproveExpenseMutation() {
       approveExpenseClaim(claimId, remarks),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['expenses'] })
+      void queryClient.invalidateQueries({ queryKey: ['audit'] })
     },
   })
 }
@@ -119,6 +123,7 @@ export function useRejectExpenseMutation() {
       rejectExpenseClaim(claimId, remarks),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['expenses'] })
+      void queryClient.invalidateQueries({ queryKey: ['audit'] })
     },
   })
 }

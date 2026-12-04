@@ -7,9 +7,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DashedCard } from '@/components/ui/DashedCard'
 import { MonoBadge } from '@/components/ui/MonoBadge'
+import { useAuth } from '@/context/auth-context'
 import { buildUnifiedRequestRows, type UnifiedRequestType } from '@/lib/request-history'
-import { useMyExpensesQuery } from '@/services/expenses'
-import { useMyLeavesQuery } from '@/services/leaves'
+import { useMyExpensesQuery, useTeamExpensesQuery } from '@/services/expenses'
+import { useMyLeavesQuery, useTeamLeavesQuery } from '@/services/leaves'
 import type { RequestStatus } from '@/types/leave'
 
 const STATUS_OPTIONS: readonly ('ALL' | RequestStatus)[] = [
@@ -27,17 +28,32 @@ function statusVariant(status: RequestStatus) {
 }
 
 export function RequestHistoryPage() {
+  const { user } = useAuth()
+  const isManager = user?.role === 'MANAGER'
+
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | RequestStatus>('ALL')
   const [typeFilter, setTypeFilter] = useState<'ALL' | UnifiedRequestType>('ALL')
   const [selected, setSelected] = useState<{ id: string; type: UnifiedRequestType } | null>(null)
 
-  const leavesQuery = useMyLeavesQuery()
-  const expensesQuery = useMyExpensesQuery()
+  const myLeavesQuery = useMyLeavesQuery()
+  const myExpensesQuery = useMyExpensesQuery()
+  const teamLeavesQuery = useTeamLeavesQuery(isManager)
+  const teamExpensesQuery = useTeamExpensesQuery(isManager)
 
   const unifiedRows = useMemo(
-    () => buildUnifiedRequestRows(leavesQuery.data ?? [], expensesQuery.data ?? []),
-    [leavesQuery.data, expensesQuery.data],
+    () =>
+      buildUnifiedRequestRows(
+        isManager ? teamLeavesQuery.data : myLeavesQuery.data,
+        isManager ? teamExpensesQuery.data : myExpensesQuery.data,
+      ),
+    [
+      isManager,
+      teamLeavesQuery.data,
+      myLeavesQuery.data,
+      teamExpensesQuery.data,
+      myExpensesQuery.data,
+    ],
   )
 
   const filteredRows = useMemo(() => {
@@ -50,20 +66,33 @@ export function RequestHistoryPage() {
     })
   }, [unifiedRows, typeFilter, statusFilter, searchQuery])
 
-  const isLoading = leavesQuery.isLoading || expensesQuery.isLoading
-  const isError = leavesQuery.isError || expensesQuery.isError
+  const isLoading = isManager
+    ? teamLeavesQuery.isLoading || teamExpensesQuery.isLoading
+    : myLeavesQuery.isLoading || myExpensesQuery.isLoading
+  const isError = isManager
+    ? teamLeavesQuery.isError || teamExpensesQuery.isError
+    : myLeavesQuery.isError || myExpensesQuery.isError
 
   function retryAll() {
-    void leavesQuery.refetch()
-    void expensesQuery.refetch()
+    if (isManager) {
+      void teamLeavesQuery.refetch()
+      void teamExpensesQuery.refetch()
+    } else {
+      void myLeavesQuery.refetch()
+      void myExpensesQuery.refetch()
+    }
   }
 
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Unified Audit Archive"
-        title="Request History"
-        description="Search and filter all submitted leave and expense requests. Click any row to inspect decision remarks and the immutable audit timeline."
+        eyebrow={isManager ? 'Team Audit Archive' : 'Unified Audit Archive'}
+        title={isManager ? 'Team Request History' : 'Request History'}
+        description={
+          isManager
+            ? 'Search and filter all leave and expense requests across your assigned employees.'
+            : 'Search and filter all submitted leave and expense requests. Click any row to inspect decision remarks and the immutable audit timeline.'
+        }
       />
 
       {/* Search & Filter Toolbar */}
@@ -75,7 +104,11 @@ export function RequestHistoryPage() {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by reason, category, date, or remarks..."
+              placeholder={
+                isManager
+                  ? 'Search by employee, reason, category, or date...'
+                  : 'Search by reason, category, date, or remarks...'
+              }
               aria-label="Search requests"
               className="w-full rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1a1a1d] pl-9 pr-3.5 py-2 text-sm text-foreground focus:border-[#c2185b] dark:focus:border-[#f3b9c8] focus:outline-none"
             />
@@ -143,6 +176,7 @@ export function RequestHistoryPage() {
             <table className="w-full text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-black/8 dark:border-white/10 text-[11px] font-mono uppercase text-muted-foreground">
+                  {isManager ? <th className="py-2.5 pr-3">Employee</th> : null}
                   <th className="py-2.5 pr-3">Type</th>
                   <th className="py-2.5 pr-3">Details</th>
                   <th className="py-2.5 pr-3">Volume</th>
@@ -158,6 +192,16 @@ export function RequestHistoryPage() {
                     onClick={() => setSelected({ id: row.id, type: row.type })}
                     className="hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
                   >
+                    {isManager ? (
+                      <td className="py-3 pr-3">
+                        <p className="font-semibold text-foreground">
+                          {row.employeeName ?? row.employeeId}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {row.department ?? ''}
+                        </p>
+                      </td>
+                    ) : null}
                     <td className="py-3 pr-3">
                       <MonoBadge>{row.type}</MonoBadge>
                     </td>
@@ -203,6 +247,7 @@ export function RequestHistoryPage() {
       <RequestDetailModal
         requestId={selected?.id ?? null}
         requestType={selected?.type ?? null}
+        canReview={isManager}
         onClose={() => setSelected(null)}
       />
     </div>

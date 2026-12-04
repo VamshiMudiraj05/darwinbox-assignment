@@ -1,44 +1,77 @@
-import { useState } from 'react'
-import { AlertCircle, CalendarDays, CheckCircle2, Receipt, ShieldAlert, XCircle } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import {
+  AlertCircle,
+  ArrowUpDown,
+  CheckCircle2,
+  Eye,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+} from 'lucide-react'
 
 import { PageHeader } from '@/components/layout/PageHeader'
+import { RequestDetailModal } from '@/components/requests/RequestDetailModal'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DashedCard } from '@/components/ui/DashedCard'
 import { MonoBadge } from '@/components/ui/MonoBadge'
 import { useAuth } from '@/context/auth-context'
-import { ApiError } from '@/lib/api-client'
-import {
-  useApproveExpenseMutation,
-  usePendingExpensesQuery,
-  useRejectExpenseMutation,
-  useTeamExpensesQuery,
-} from '@/services/expenses'
-import {
-  useApproveLeaveMutation,
-  usePendingLeavesQuery,
-  useRejectLeaveMutation,
-  useTeamLeavesQuery,
-} from '@/services/leaves'
+import { buildUnifiedRequestRows, type UnifiedRequestType } from '@/lib/request-history'
+import { usePendingExpensesQuery } from '@/services/expenses'
+import { usePendingLeavesQuery } from '@/services/leaves'
+
+type InboxTab = 'ALL' | 'LEAVE' | 'EXPENSE'
 
 export function ApprovalsPage() {
   const { user } = useAuth()
   const isManager = user?.role === 'MANAGER'
 
   const pendingLeavesQuery = usePendingLeavesQuery(isManager)
-  const teamLeavesQuery = useTeamLeavesQuery(isManager)
-  const approveLeaveMutation = useApproveLeaveMutation()
-  const rejectLeaveMutation = useRejectLeaveMutation()
-
   const pendingExpensesQuery = usePendingExpensesQuery(isManager)
-  const teamExpensesQuery = useTeamExpensesQuery(isManager)
-  const approveExpenseMutation = useApproveExpenseMutation()
-  const rejectExpenseMutation = useRejectExpenseMutation()
 
-  const [leaveRemarks, setLeaveRemarks] = useState<Record<string, string>>({})
-  const [expenseRemarks, setExpenseRemarks] = useState<Record<string, string>>({})
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<InboxTab>('ALL')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [departmentFilter, setDepartmentFilter] = useState<string>('ALL')
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc')
+  const [selected, setSelected] = useState<{ id: string; type: UnifiedRequestType } | null>(null)
+  const [successMsg, setSuccessMsg] = useState<string | null>(null)
+
+  const unifiedPending = useMemo(
+    () =>
+      buildUnifiedRequestRows(
+        pendingLeavesQuery.data ?? [],
+        pendingExpensesQuery.data ?? [],
+      ),
+    [pendingLeavesQuery.data, pendingExpensesQuery.data],
+  )
+
+  const departments = useMemo(() => {
+    const unique = new Set<string>()
+    for (const row of unifiedPending) {
+      if (row.department) unique.add(row.department)
+    }
+    return ['ALL', ...Array.from(unique).sort()]
+  }, [unifiedPending])
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    const filtered = unifiedPending.filter((row) => {
+      if (activeTab !== 'ALL' && row.type !== activeTab) return false
+      if (departmentFilter !== 'ALL' && row.department !== departmentFilter) return false
+      if (q) {
+        const matchesName = (row.employeeName ?? '').toLowerCase().includes(q)
+        const matchesCode = (row.employeeCode ?? '').toLowerCase().includes(q)
+        const matchesId = row.id.toLowerCase().includes(q)
+        if (!matchesName && !matchesCode && !matchesId) return false
+      }
+      return true
+    })
+
+    return filtered.sort((a, b) => {
+      const diff = new Date(a.submittedAt).getTime() - new Date(b.submittedAt).getTime()
+      return sortOrder === 'asc' ? diff : -diff
+    })
+  }, [unifiedPending, activeTab, departmentFilter, searchQuery, sortOrder])
 
   if (!isManager) {
     return (
@@ -54,297 +87,225 @@ export function ApprovalsPage() {
     )
   }
 
-  async function handleLeaveDecision(leaveId: string, decision: 'approve' | 'reject') {
-    setActionError(null)
-    setActionSuccess(null)
-    const remarks = leaveRemarks[leaveId]
-    try {
-      if (decision === 'approve') {
-        await approveLeaveMutation.mutateAsync({ leaveId, remarks })
-        setActionSuccess('Leave request approved and employee balance updated.')
-      } else {
-        await rejectLeaveMutation.mutateAsync({ leaveId, remarks })
-        setActionSuccess('Leave request rejected and reserved balance released.')
-      }
-    } catch (err) {
-      setActionError(err instanceof ApiError || err instanceof Error ? err.message : 'Action failed.')
-    }
+  const isLoading = pendingLeavesQuery.isLoading || pendingExpensesQuery.isLoading
+  const isError = pendingLeavesQuery.isError || pendingExpensesQuery.isError
+
+  const leaveCount = unifiedPending.filter((r) => r.type === 'LEAVE').length
+  const expenseCount = unifiedPending.filter((r) => r.type === 'EXPENSE').length
+
+  function refreshAll() {
+    void pendingLeavesQuery.refetch()
+    void pendingExpensesQuery.refetch()
   }
-
-  async function handleExpenseDecision(claimId: string, decision: 'approve' | 'reject') {
-    setActionError(null)
-    setActionSuccess(null)
-    const remarks = expenseRemarks[claimId]
-    try {
-      if (decision === 'approve') {
-        await approveExpenseMutation.mutateAsync({ claimId, remarks })
-        setActionSuccess('Expense claim approved after policy revalidation.')
-      } else {
-        await rejectExpenseMutation.mutateAsync({ claimId, remarks })
-        setActionSuccess('Expense claim rejected.')
-      }
-    } catch (err) {
-      setActionError(err instanceof ApiError || err instanceof Error ? err.message : 'Action failed.')
-    }
-  }
-
-  const isMutating =
-    approveLeaveMutation.isPending ||
-    rejectLeaveMutation.isPending ||
-    approveExpenseMutation.isPending ||
-    rejectExpenseMutation.isPending
-
-  const pendingLeaves = pendingLeavesQuery.data ?? []
-  const pendingExpenses = pendingExpensesQuery.data ?? []
-  const leaveHistory = (teamLeavesQuery.data ?? []).filter((item) => item.status !== 'PENDING')
-  const expenseHistory = (teamExpensesQuery.data ?? []).filter((item) => item.status !== 'PENDING')
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <PageHeader
-        eyebrow="Manager Workbench • Assigned Team"
-        title="Team Approval Queue"
-        description="Review pending leave requests and expense claims above INR 1,500 strictly for your directly assigned employees. Policy limits cannot be overridden."
+        eyebrow="Manager Workbench • Approval Inbox"
+        title="Approval Inbox"
+        description="Unified pending leave and expense queue strictly scoped to your assigned direct reports. Inspect each request to review policies and audit logs before confirming a decision."
+        actions={
+          <Button type="button" variant="outline" size="sm" onClick={refreshAll}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Refresh Queue</span>
+          </Button>
+        }
       />
 
-      {actionError ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs sm:text-sm text-red-700 dark:text-red-300"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>{actionError}</span>
-        </div>
-      ) : null}
-
-      {actionSuccess ? (
+      {successMsg ? (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-xs sm:text-sm text-emerald-700 dark:text-emerald-300"
+          className="flex items-center gap-2 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-xs sm:text-sm text-emerald-700 dark:text-emerald-300"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>{actionSuccess}</span>
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{successMsg}</span>
         </div>
       ) : null}
 
-      {/* Pending Leave Queue */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-instrument text-2xl font-semibold text-foreground">
-            Pending Leave Requests
-          </h2>
-          <Badge variant="warning">{pendingLeaves.length} pending</Badge>
+      {isError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs sm:text-sm text-red-700 dark:text-red-300"
+        >
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>Unable to load pending requests.</span>
+          </span>
+          <Button type="button" variant="outline" size="sm" onClick={refreshAll}>
+            Retry
+          </Button>
+        </div>
+      ) : null}
+
+      {/* Tabs + Search + Filters */}
+      <DashedCard className="p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Approval inbox tabs">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'ALL'}
+              onClick={() => setActiveTab('ALL')}
+              className={`glare-button px-4 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                activeTab === 'ALL'
+                  ? 'bg-[#c2185b] text-white shadow-xs'
+                  : 'bg-white dark:bg-[#181818] border border-black/10 dark:border-white/15 text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              All Requests ({unifiedPending.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'LEAVE'}
+              onClick={() => setActiveTab('LEAVE')}
+              className={`glare-button px-4 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                activeTab === 'LEAVE'
+                  ? 'bg-[#c2185b] text-white shadow-xs'
+                  : 'bg-white dark:bg-[#181818] border border-black/10 dark:border-white/15 text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Leave Requests ({leaveCount})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'EXPENSE'}
+              onClick={() => setActiveTab('EXPENSE')}
+              className={`glare-button px-4 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                activeTab === 'EXPENSE'
+                  ? 'bg-[#c2185b] text-white shadow-xs'
+                  : 'bg-white dark:bg-[#181818] border border-black/10 dark:border-white/15 text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Expense Claims ({expenseCount})
+            </button>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+          >
+            <ArrowUpDown className="h-3.5 w-3.5" />
+            <span>{sortOrder === 'desc' ? 'Newest First' : 'Oldest First'}</span>
+          </Button>
         </div>
 
-        {pendingLeavesQuery.isLoading ? (
-          <DashedCard>
-            <p className="text-sm text-muted-foreground">Loading pending leave requests...</p>
-          </DashedCard>
-        ) : pendingLeaves.length > 0 ? (
-          <div className="space-y-3.5">
-            {pendingLeaves.map((item, idx) => (
-              <DashedCard key={item.id} delay={idx * 0.03}>
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <MonoBadge variant="sequence">{String(idx + 1).padStart(2, '0')}</MonoBadge>
-                      <span className="text-sm font-semibold text-foreground">
-                        {item.employee?.full_name ?? item.employee_id}
-                      </span>
-                      {item.employee ? (
-                        <Badge variant="secondary">
-                          {item.employee.employee_id} • {item.employee.department}
-                        </Badge>
-                      ) : null}
-                      <MonoBadge>{item.leave_type}</MonoBadge>
-                    </div>
+        <div className="grid gap-3 sm:grid-cols-12">
+          <div className="relative sm:col-span-7">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by employee name, employee ID, or request ID..."
+              aria-label="Search approval inbox"
+              className="w-full rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1a1a1d] pl-9 pr-3.5 py-2 text-sm text-foreground focus:border-[#c2185b] dark:focus:border-[#f3b9c8] focus:outline-none"
+            />
+          </div>
 
-                    <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                      <CalendarDays className="h-3.5 w-3.5 text-[#c2185b] dark:text-[#f3b9c8]" />
-                      <span>
-                        {item.start_date} → {item.end_date} ({item.calculated_working_days} working
-                        day{item.calculated_working_days === 1 ? '' : 's'})
-                      </span>
-                    </p>
-                    <p className="text-xs text-muted-foreground">{item.reason}</p>
-                  </div>
+          <div className="sm:col-span-5">
+            <select
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+              aria-label="Filter by department"
+              className="w-full rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1a1a1d] px-3 py-2 text-sm text-foreground focus:border-[#c2185b] dark:focus:border-[#f3b9c8] focus:outline-none"
+            >
+              {departments.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept === 'ALL' ? 'All Departments' : dept}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </DashedCard>
 
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 lg:min-w-[380px]">
-                    <input
-                      type="text"
-                      value={leaveRemarks[item.id] ?? ''}
-                      onChange={(e) =>
-                        setLeaveRemarks((prev) => ({ ...prev, [item.id]: e.target.value }))
-                      }
-                      placeholder="Optional remarks..."
-                      className="flex-1 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1a1a1d] px-3 py-2 text-xs text-foreground"
-                    />
-                    <div className="flex items-center gap-2 shrink-0">
+      {/* Pending Requests Table */}
+      <DashedCard className="p-6">
+        {isLoading ? (
+          <p className="py-6 text-sm text-muted-foreground">Loading pending requests...</p>
+        ) : filteredRows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-black/8 dark:border-white/10 text-[11px] font-mono uppercase text-muted-foreground">
+                  <th className="py-2.5 pr-3">Employee</th>
+                  <th className="py-2.5 pr-3">Department</th>
+                  <th className="py-2.5 pr-3">Type</th>
+                  <th className="py-2.5 pr-3">Requested</th>
+                  <th className="py-2.5 pr-3">Submitted</th>
+                  <th className="py-2.5 pr-3">Status</th>
+                  <th className="py-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-black/5 dark:divide-white/8">
+                {filteredRows.map((row) => (
+                  <tr
+                    key={`${row.type}-${row.id}`}
+                    onClick={() => setSelected({ id: row.id, type: row.type })}
+                    className="hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                  >
+                    <td className="py-3 pr-3">
+                      <p className="font-semibold text-foreground">
+                        {row.employeeName ?? row.employeeId}
+                      </p>
+                      <p className="font-mono text-[11px] text-muted-foreground">
+                        {row.employeeCode ?? row.id.slice(0, 8)}
+                      </p>
+                    </td>
+                    <td className="py-3 pr-3">
+                      <Badge variant="secondary">{row.department ?? '—'}</Badge>
+                    </td>
+                    <td className="py-3 pr-3">
+                      <MonoBadge>{row.type}</MonoBadge>
+                    </td>
+                    <td className="py-3 pr-3 font-mono text-xs font-semibold text-[#c2185b] dark:text-[#f3b9c8] whitespace-nowrap">
+                      {row.amountOrDays}
+                    </td>
+                    <td className="py-3 pr-3 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                      {new Date(row.submittedAt).toLocaleDateString()}
+                    </td>
+                    <td className="py-3 pr-3">
+                      <Badge variant="warning">{row.status}</Badge>
+                    </td>
+                    <td className="py-3 text-right">
                       <Button
                         type="button"
                         variant="rose"
                         size="sm"
-                        disabled={isMutating}
-                        onClick={() => void handleLeaveDecision(item.id, 'approve')}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setSelected({ id: row.id, type: row.type })
+                        }}
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Approve</span>
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>Inspect &amp; Decide</span>
                       </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={isMutating}
-                        onClick={() => void handleLeaveDecision(item.id, 'reject')}
-                      >
-                        <XCircle className="h-3.5 w-3.5" />
-                        <span>Reject</span>
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </DashedCard>
-            ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : (
-          <DashedCard>
-            <p className="text-sm text-muted-foreground">No pending leave requests.</p>
-          </DashedCard>
+          <p className="py-6 text-sm text-muted-foreground">
+            {unifiedPending.length === 0
+              ? 'All caught up! No pending requests from your assigned team.'
+              : 'No pending requests match your search and filters.'}
+          </p>
         )}
-      </section>
+      </DashedCard>
 
-      {/* Pending Expense Queue */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-instrument text-2xl font-semibold text-foreground">
-            Pending Expense Claims
-          </h2>
-          <Badge variant="warning">{pendingExpenses.length} pending</Badge>
-        </div>
-
-        {pendingExpensesQuery.isLoading ? (
-          <DashedCard>
-            <p className="text-sm text-muted-foreground">Loading pending expense claims...</p>
-          </DashedCard>
-        ) : pendingExpenses.length > 0 ? (
-          <div className="space-y-3.5">
-            {pendingExpenses.map((claim, idx) => (
-              <DashedCard key={claim.id} delay={idx * 0.03}>
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <MonoBadge variant="sequence">{String(idx + 1).padStart(2, '0')}</MonoBadge>
-                      <span className="text-sm font-semibold text-foreground">
-                        {claim.employee?.full_name ?? claim.employee_id}
-                      </span>
-                      {claim.employee ? (
-                        <Badge variant="secondary">
-                          {claim.employee.employee_id} • {claim.employee.department}
-                        </Badge>
-                      ) : null}
-                      <span className="font-mono text-sm font-bold text-[#c2185b] dark:text-[#f3b9c8]">
-                        {claim.total_amount_inr}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-muted-foreground">{claim.original_description}</p>
-
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {claim.line_items.map((li) => (
-                        <span
-                          key={li.id}
-                          className="inline-flex items-center gap-1 rounded-md bg-black/5 dark:bg-white/8 px-2 py-0.5 font-mono text-[11px]"
-                        >
-                          <Receipt className="h-3 w-3 text-[#c2185b] dark:text-[#f3b9c8]" />
-                          {li.category} • {li.expense_date} • {li.amount_inr}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 lg:min-w-[380px]">
-                    <input
-                      type="text"
-                      value={expenseRemarks[claim.id] ?? ''}
-                      onChange={(e) =>
-                        setExpenseRemarks((prev) => ({ ...prev, [claim.id]: e.target.value }))
-                      }
-                      placeholder="Optional remarks..."
-                      className="flex-1 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1a1a1d] px-3 py-2 text-xs text-foreground"
-                    />
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        type="button"
-                        variant="rose"
-                        size="sm"
-                        disabled={isMutating}
-                        onClick={() => void handleExpenseDecision(claim.id, 'approve')}
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Approve</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={isMutating}
-                        onClick={() => void handleExpenseDecision(claim.id, 'reject')}
-                      >
-                        <XCircle className="h-3.5 w-3.5" />
-                        <span>Reject</span>
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </DashedCard>
-            ))}
-          </div>
-        ) : (
-          <DashedCard>
-            <p className="text-sm text-muted-foreground">No pending expense claims.</p>
-          </DashedCard>
-        )}
-      </section>
-
-      {/* Recent Processed Decisions */}
-      <section className="space-y-4">
-        <h2 className="font-instrument text-2xl font-semibold text-foreground">
-          Recent Team Decisions
-        </h2>
-        <div className="grid gap-3.5 md:grid-cols-2">
-          {leaveHistory.map((item) => (
-            <DashedCard key={`leave-${item.id}`} className="p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-foreground">
-                  {item.employee?.full_name ?? item.employee_id} (Leave)
-                </span>
-                <Badge variant={item.status === 'APPROVED' ? 'success' : 'destructive'}>
-                  {item.status}
-                </Badge>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {item.leave_type} • {item.start_date} → {item.end_date} (
-                {item.calculated_working_days}d)
-              </p>
-            </DashedCard>
-          ))}
-          {expenseHistory.map((claim) => (
-            <DashedCard key={`exp-${claim.id}`} className="p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-foreground">
-                  {claim.employee?.full_name ?? claim.employee_id} (Expense)
-                </span>
-                <Badge variant={claim.status === 'APPROVED' ? 'success' : 'destructive'}>
-                  {claim.status}
-                </Badge>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {claim.total_amount_inr} • {claim.approval_method}
-              </p>
-            </DashedCard>
-          ))}
-        </div>
-      </section>
+      <RequestDetailModal
+        requestId={selected?.id ?? null}
+        requestType={selected?.type ?? null}
+        canReview={true}
+        onDecisionSuccess={(msg) => setSuccessMsg(msg)}
+        onClose={() => setSelected(null)}
+      />
     </div>
   )
 }
