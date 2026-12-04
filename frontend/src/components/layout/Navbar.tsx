@@ -3,15 +3,18 @@ import {
   ClipboardCheck,
   FileClock,
   LayoutDashboard,
+  LogOut,
   Receipt,
   ShieldCheck,
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
 import { StatusBanner } from '@/components/layout/StatusBanner'
+import { Badge } from '@/components/ui/badge'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { env } from '@/config/env'
+import { useAuth } from '@/context/auth-context'
 import type { Theme } from '@/hooks/use-theme'
 import type { HealthCheckResponse } from '@/types/api'
 
@@ -49,6 +52,13 @@ export function Navbar({
   isHealthError,
 }: NavbarProps) {
   const location = useLocation()
+  const navigate = useNavigate()
+  const { user, logout } = useAuth()
+
+  function handleLogout() {
+    logout()
+    navigate('/login', { replace: true })
+  }
 
   return (
     <>
@@ -68,19 +78,23 @@ export function Navbar({
 
       {/* Mobile Top-Right Controls */}
       <div className="md:hidden fixed top-3.5 right-5 z-50 flex items-center gap-2">
-        <StatusBanner
-          isLoading={isHealthLoading}
-          isError={isHealthError}
-          status={healthData?.status}
-          database={healthData?.database}
-        />
+        {user ? (
+          <button
+            type="button"
+            onClick={handleLogout}
+            aria-label="Sign out"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-black/10 dark:border-white/15 bg-white/80 dark:bg-[#1a1a1a]/80 text-gray-700 dark:text-white cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
         <ThemeToggle theme={theme} onToggle={onToggleTheme} size="sm" />
       </div>
 
       {/* Desktop Top-Right Floating Glass Pill Nav */}
       <nav
         aria-label="Primary navigation"
-        className="hidden md:flex fixed top-4 right-8 lg:right-10 z-50 items-center gap-6 bg-white/75 dark:bg-[#111111]/75 backdrop-blur-md px-5 py-2 rounded-full border border-black/5 dark:border-white/10 shadow-sm"
+        className="hidden md:flex fixed top-4 right-8 lg:right-10 z-50 items-center gap-5 bg-white/75 dark:bg-[#111111]/75 backdrop-blur-md px-5 py-2 rounded-full border border-black/5 dark:border-white/10 shadow-sm"
       >
         {navItems.map((item) => {
           if (item.upcoming || !item.to) {
@@ -127,6 +141,26 @@ export function Navbar({
           database={healthData?.database}
         />
 
+        {user ? (
+          <div className="flex items-center gap-2.5 pl-1">
+            <Badge variant={user.role === 'MANAGER' ? 'default' : 'secondary'}>
+              {user.role}
+            </Badge>
+            <span className="text-xs font-medium text-gray-700 dark:text-white/85 hidden lg:inline">
+              {user.full_name}
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sign out"
+              title="Sign out"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-black/10 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/10 text-gray-600 dark:text-white/80 transition-colors cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : null}
+
         <ThemeToggle theme={theme} onToggle={onToggleTheme} size="md" />
       </nav>
 
@@ -141,7 +175,7 @@ export function Navbar({
               return (
                 <span
                   key={item.label}
-                  aria-label={`${item.label} (Phase 2+)`}
+                  aria-label={`${item.label} (Phase 3+)`}
                   title="Scheduled for upcoming implementation phase"
                   className="flex items-center justify-center h-10 w-10 rounded-[24px] text-black/25 dark:text-white/25 cursor-not-allowed"
                 >
