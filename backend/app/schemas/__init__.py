@@ -1,5 +1,18 @@
 from app.schemas.auth import LeaveBalanceSummary, LoginRequest, LoginResponse, UserProfile
 from app.schemas.common import ErrorBody, ErrorDetail, ErrorResponse, HealthCheckResponse
+from app.schemas.expense import (
+    ConfirmedExpenseItemInput,
+    ExpenseClaimDetailResponse,
+    ExpenseClaimResponse,
+    ExpenseDecisionRequest,
+    ExpenseExtractRequest,
+    ExpenseExtractResponse,
+    ExpenseLineItemResponse,
+    ExpenseSubmitRequest,
+    ExtractedLineItem,
+    ExtractedLineItemPreview,
+    ModelExtractionSchema,
+)
 from app.schemas.leave import (
     AuditLogResponse,
     LeaveDecisionRequest,
@@ -13,9 +26,19 @@ from app.schemas.leave import (
 
 __all__ = [
     "AuditLogResponse",
+    "ConfirmedExpenseItemInput",
     "ErrorBody",
     "ErrorDetail",
     "ErrorResponse",
+    "ExpenseClaimDetailResponse",
+    "ExpenseClaimResponse",
+    "ExpenseDecisionRequest",
+    "ExpenseExtractRequest",
+    "ExpenseExtractResponse",
+    "ExpenseLineItemResponse",
+    "ExpenseSubmitRequest",
+    "ExtractedLineItem",
+    "ExtractedLineItemPreview",
     "HealthCheckResponse",
     "LeaveBalanceSummary",
     "LeaveDecisionRequest",
@@ -27,5 +50,6 @@ __all__ = [
     "LeaveSubmitRequest",
     "LoginRequest",
     "LoginResponse",
+    "ModelExtractionSchema",
     "UserProfile",
 ]
