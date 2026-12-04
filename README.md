@@ -1,5 +1,7 @@
 # PolicyFlow — Leave & Expense Management
 
+> **Live Application:** [https://darwinbox-assignment.vercel.app](https://darwinbox-assignment.vercel.app)
+
 **PolicyFlow** is an enterprise Employee Self-Service (ESS) application for leave management and plain-English expense claims, engineered with deterministic backend policy enforcement, strict role-based access control, atomic financial/balance transactions, and an immutable audit trail.
 
 ---
@@ -16,7 +18,7 @@ PolicyFlow solves both by strictly separating **untrusted natural-language extra
 
 ## 3. Live Application URL
 
-- **Vercel Frontend (verified HTTP 200):** `https://darwinbox-assignment.vercel.app`
+- **Vercel Frontend (verified HTTP 200):** [https://darwinbox-assignment.vercel.app](https://darwinbox-assignment.vercel.app)
 - **Hosted Backend & Database:** Configured for **Render** (`render.yaml`, FastAPI `/api/v1/health`) backed by **Supabase PostgreSQL** (schema migrated to `519d3fc4f2a7 (head)`). Configure `VITE_API_BASE_URL` on Vercel and `CORS_ORIGINS` on Render to link your live Render service URL.
 
 ## 4. Application Screenshots
