@@ -115,6 +115,7 @@ export function ExpensesPage() {
   const [description, setDescription] = useState('')
   const [extractResult, setExtractResult] = useState<ExpenseExtractResponse | null>(null)
   const [confirmedItems, setConfirmedItems] = useState<ConfirmedExpenseItemInput[]>([])
+  const [hasEditedItems, setHasEditedItems] = useState(false)
   const [isConfirmed, setIsConfirmed] = useState(false)
   const [statusFilter, setStatusFilter] = useState<'ALL' | RequestStatus>('ALL')
   const [extractError, setExtractError] = useState<string | null>(null)
@@ -145,6 +146,7 @@ export function ExpensesPage() {
     try {
       const preview = await extractMutation.mutateAsync(description.trim())
       setExtractResult(preview)
+      setHasEditedItems(false)
       setConfirmedItems(
         preview.items.map((item) => ({
           category: item.category,
@@ -165,7 +167,9 @@ export function ExpensesPage() {
   }
 
   function handleAddEmptyRow() {
-    const todayIso = new Date().toISOString().slice(0, 10)
+    const now = new Date()
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    setHasEditedItems(true)
     setIsConfirmed(false)
     setConfirmedItems((prev) => [
       ...prev,
@@ -174,6 +178,7 @@ export function ExpensesPage() {
   }
 
   function handleUpdateItem(index: number, patch: Partial<ConfirmedExpenseItemInput>) {
+    setHasEditedItems(true)
     setIsConfirmed(false)
     setConfirmedItems((prev) =>
       prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
@@ -181,6 +186,7 @@ export function ExpensesPage() {
   }
 
   function handleRemoveItem(index: number) {
+    setHasEditedItems(true)
     setIsConfirmed(false)
     setConfirmedItems((prev) => prev.filter((_, idx) => idx !== index))
   }
@@ -194,6 +200,10 @@ export function ExpensesPage() {
 
     if (confirmedItems.length === 0) {
       setSubmitError('At least one confirmed FOOD or TRAVEL item is required.')
+      return
+    }
+    if (liveEval.hasInvalidAmount) {
+      setSubmitError('Please enter a valid positive INR amount (max 2 decimal places) for every item.')
       return
     }
 
@@ -308,6 +318,7 @@ export function ExpensesPage() {
                 <textarea
                   id="expense-description"
                   rows={3}
+                  maxLength={2000}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="e.g. I spent Rs 700 on food and Rs 1,200 on travel today."
@@ -380,10 +391,14 @@ export function ExpensesPage() {
                     className="grid grid-cols-12 gap-2 items-end rounded-xl border border-black/8 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03] p-3"
                   >
                     <div className="col-span-4 space-y-1">
-                      <label className="text-[10px] font-semibold uppercase text-muted-foreground">
+                      <label
+                        htmlFor={`expense-category-${idx}`}
+                        className="text-[10px] font-semibold uppercase text-muted-foreground"
+                      >
                         Category
                       </label>
                       <select
+                        id={`expense-category-${idx}`}
                         value={item.category}
                         onChange={(e) =>
                           handleUpdateItem(idx, { category: e.target.value as ExpenseCategory })
@@ -395,10 +410,14 @@ export function ExpensesPage() {
                       </select>
                     </div>
                     <div className="col-span-4 space-y-1">
-                      <label className="text-[10px] font-semibold uppercase text-muted-foreground">
+                      <label
+                        htmlFor={`expense-date-${idx}`}
+                        className="text-[10px] font-semibold uppercase text-muted-foreground"
+                      >
                         Date
                       </label>
                       <input
+                        id={`expense-date-${idx}`}
                         type="date"
                         value={item.expense_date}
                         onChange={(e) => handleUpdateItem(idx, { expense_date: e.target.value })}
@@ -406,10 +425,14 @@ export function ExpensesPage() {
                       />
                     </div>
                     <div className="col-span-3 space-y-1">
-                      <label className="text-[10px] font-semibold uppercase text-muted-foreground">
+                      <label
+                        htmlFor={`expense-amount-${idx}`}
+                        className="text-[10px] font-semibold uppercase text-muted-foreground"
+                      >
                         INR
                       </label>
                       <input
+                        id={`expense-amount-${idx}`}
                         type="text"
                         value={item.amount}
                         onChange={(e) => handleUpdateItem(idx, { amount: e.target.value })}
@@ -444,7 +467,9 @@ export function ExpensesPage() {
                     <p className="font-medium text-red-600 dark:text-red-400">
                       {liveEval.dailyExceededMsg}
                     </p>
-                  ) : !extractResult.policy_preview_valid && extractResult.policy_preview_message ? (
+                  ) : !hasEditedItems &&
+                    !extractResult.policy_preview_valid &&
+                    extractResult.policy_preview_message ? (
                     <p className="font-medium text-red-600 dark:text-red-400">
                       {extractResult.policy_preview_message}
                     </p>

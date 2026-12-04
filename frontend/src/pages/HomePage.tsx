@@ -240,10 +240,11 @@ function ManagerOverview() {
             ) : pendingQueue.length > 0 ? (
               <div className="divide-y divide-black/5 dark:divide-white/8 pt-2">
                 {pendingQueue.map((row) => (
-                  <div
+                  <button
                     key={`${row.type}-${row.id}`}
+                    type="button"
                     onClick={() => setSelected({ id: row.id, type: row.type })}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] px-2 rounded-lg transition-colors cursor-pointer"
+                    className="w-full text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] px-2 rounded-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c2185b]"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -263,7 +264,7 @@ function ManagerOverview() {
                       </span>
                       <Badge variant="warning">PENDING</Badge>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             ) : (
@@ -510,7 +511,8 @@ function EmployeeOverview() {
                       <th className="py-2.5 pr-3">Request</th>
                       <th className="py-2.5 pr-3">Volume</th>
                       <th className="py-2.5 pr-3">Status</th>
-                      <th className="py-2.5 text-right">Submitted</th>
+                      <th className="py-2.5 pr-3">Submitted</th>
+                      <th className="py-2.5 text-right">Inspect</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-black/5 dark:divide-white/8">
@@ -535,8 +537,21 @@ function EmployeeOverview() {
                         <td className="py-3 pr-3">
                           <Badge variant={statusVariant(row.status)}>{row.status}</Badge>
                         </td>
-                        <td className="py-3 text-right font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                        <td className="py-3 pr-3 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
                           {new Date(row.submittedAt).toLocaleDateString()}
+                        </td>
+                        <td className="py-3 text-right">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setSelectedRequest({ id: row.id, type: row.type })
+                            }}
+                          >
+                            Details
+                          </Button>
                         </td>
                       </tr>
                     ))}
