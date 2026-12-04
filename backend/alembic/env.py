@@ -1,10 +1,10 @@
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import create_engine, pool
 
 from app.core.config import get_settings
-from app.core.database import Base
+from app.core.database import Base, build_db_connect_args
 
 # Import models package so Alembic autogenerate discovers all mapped tables.
 import app.models  # noqa: F401
@@ -37,9 +37,9 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
-    connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
+    connectable = create_engine(
+        settings.database_url,
+        connect_args=build_db_connect_args(settings),
         poolclass=pool.NullPool,
     )
 

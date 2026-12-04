@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
 
+    # Explicit opt-in required to run demo seed script in production environments
+    enable_demo_seed: bool = False
+
     # Optional Gemini API integration (backend-only)
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-2.5-flash"
@@ -73,6 +76,26 @@ class Settings(BaseSettings):
         if url.startswith("postgresql://") and "+psycopg" not in url:
             return url.replace("postgresql://", "postgresql+psycopg://", 1)
         return url
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        """Enforce strong secrets and explicit CORS origins in production."""
+        if self.environment == "production":
+            default_secret = "change-me-in-production-use-a-long-random-secret"
+            if (
+                self.jwt_secret_key == default_secret
+                or len(self.jwt_secret_key.strip()) < 32
+            ):
+                raise ValueError(
+                    "In production, JWT_SECRET_KEY must be a random secret of at least "
+                    "32 characters."
+                )
+            if not self.cors_origins or "*" in self.cors_origins:
+                raise ValueError(
+                    "In production, CORS_ORIGINS must explicitly list allowed frontend origins "
+                    "(wildcards are not permitted)."
+                )
+        return self
 
     @property
     def is_sqlite(self) -> bool:

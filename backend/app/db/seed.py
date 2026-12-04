@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.core.security import hash_password
@@ -510,6 +511,13 @@ def seed_demo_data(db: Session) -> dict[str, int]:
 
 
 def main() -> None:
+    cfg = get_settings()
+    if cfg.is_production and not cfg.enable_demo_seed:
+        raise SystemExit(
+            "Demo seeding is disabled in production by default to protect production data. "
+            "Set ENABLE_DEMO_SEED=true explicitly if populating assessment demo accounts."
+        )
+
     db = SessionLocal()
     try:
         summary = seed_demo_data(db)

@@ -2,7 +2,7 @@
 
 Enterprise Employee Self-Service (ESS) application built with a modular FastAPI + SQLAlchemy backend and a React + TypeScript + Tailwind CSS frontend (styled with the `vamshionweb` UI component system).
 
-> **Current Stage:** Phase 2 — Database Models, Alembic Migrations, Authentication & RBAC. Relational schema, integer-paise monetary helpers, Argon2id password hashing, JWT authentication, role-based access control, idempotent demo seeding, and the login experience are complete. Leave & expense submission/approval business workflows will be implemented in the next phase.
+> **Deployment Architecture:** React frontend on **Vercel** ([vercel.json](./vercel.json)), FastAPI backend on **Render** ([render.yaml](./render.yaml)), PostgreSQL on **Supabase**, and **SQLite** for local development. See [DEPLOYMENT.md](./DEPLOYMENT.md) for step-by-step hosting instructions and [TEST_MATRIX.md](./TEST_MATRIX.md) for QA verification results.
 
 ## Repository Structure
 
@@ -115,8 +115,8 @@ npm run dev
 ## Authentication & Demo Credentials
 
 ### Production Authentication vs. Demo Accounts
-- **Production Authentication**: Uses Argon2id password hashes stored in `users.password_hash`, signed HS256 JWT tokens (`Authorization: Bearer <token>`) with expiration (`ACCESS_TOKEN_EXPIRE_MINUTES`), and strict server-side RBAC checks (`EMPLOYEE` self-access only; `MANAGER` access scoped to directly assigned employees). In production (`ENVIRONMENT=production`), set a strong random `JWT_SECRET_KEY`, point `DATABASE_URL` to PostgreSQL, and **do not** run the demo seed script.
-- **Demo Accounts (Assessment / Local Development Only)**: Seeded explicitly via `python -m app.db.seed` and exposed in the Login page's **Quick Demo Account Selector** for convenient evaluation. All demo accounts share the password `Password@123`:
+- **Production Authentication**: Uses Argon2id password hashes stored in `users.password_hash`, signed HS256 JWT tokens (`Authorization: Bearer <token>`) with expiration (`ACCESS_TOKEN_EXPIRE_MINUTES`), and strict server-side RBAC checks (`EMPLOYEE` self-access only; `MANAGER` access scoped to directly assigned employees). In production (`ENVIRONMENT=production`), set a strong random `JWT_SECRET_KEY` (>= 32 chars), point `DATABASE_URL` to Supabase PostgreSQL, set explicit `CORS_ORIGINS` (no wildcards), and see [DEPLOYMENT.md](./DEPLOYMENT.md).
+- **Demo Accounts (Assessment / Local Development Only)**: Seeded explicitly via `python -m app.db.seed` (requires `ENABLE_DEMO_SEED=true` in production) and toggled on `/login` via `VITE_ENABLE_DEMO_ACCOUNTS`. All demo accounts share the password `Password@123`:
 
 | Employee ID | Full Name | Role | Department | Email |
 |---|---|---|---|---|
@@ -147,13 +147,15 @@ npm test
 ## Environment Configuration
 
 ### Backend (`backend/.env.example`)
-- `DATABASE_URL`: Defaults to `sqlite:///./policyflow.db`; supports `postgresql+psycopg://...` for production.
-- `CORS_ORIGINS`: Comma-separated list or JSON array of allowed frontend origins.
+- `DATABASE_URL`: Defaults to `sqlite:///./policyflow.db`; supports `postgresql+psycopg://...` (Supabase Transaction/Session Pooler with SSL) for production.
+- `CORS_ORIGINS`: Comma-separated list or JSON array of allowed frontend origins (no wildcards in production).
 - `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`: JWT signing and expiry configuration.
+- `ENABLE_DEMO_SEED`: Explicit guard (`false` default); must be set `true` to run `python -m app.db.seed` when `ENVIRONMENT=production`.
 - `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_SECONDS`: Optional backend-only Gemini API settings for plain-English expense extraction (works with deterministic fallback parser if omitted).
 - `LOG_LEVEL` / `LOG_FORMAT`: Controls structured JSON or text logging.
 
 ### Frontend (`frontend/.env.example`)
 - `VITE_APP_NAME`: Display name in the shell and header.
-- `VITE_API_BASE_URL`: Base URL for versioned API requests (default `http://localhost:8000/api/v1`).
+- `VITE_API_BASE_URL`: Base URL for versioned API requests (default `http://localhost:8000/api/v1`; set to Render `/api/v1` URL in Vercel).
 - `VITE_APP_ENV`: Environment label displayed in the UI shell.
+- `VITE_ENABLE_DEMO_ACCOUNTS`: Explicit toggle (`true`/`false`) controlling the Quick Demo Account Selector on `/login`.
