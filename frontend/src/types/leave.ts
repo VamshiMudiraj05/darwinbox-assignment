@@ -1,3 +1,5 @@
+import type { LeaveBalanceSummary } from '@/types/auth'
+
 export type LeaveType = 'ANNUAL' | 'SICK' | 'CASUAL' | 'UNPAID'
 export type RequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
@@ -39,6 +41,8 @@ export interface AuditLogItem {
   actor_id: string | null
   actor_type: 'USER' | 'SYSTEM'
   actor_name: string | null
+  employee_code?: string | null
+  employee_name?: string | null
   action: string
   previous_status: string | null
   new_status: string
@@ -63,5 +67,6 @@ export interface LeaveRequestItem {
 }
 
 export interface LeaveRequestDetail extends LeaveRequestItem {
+  employee_balance?: LeaveBalanceSummary | null
   audit_logs: AuditLogItem[]
 }

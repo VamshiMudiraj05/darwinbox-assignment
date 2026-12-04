@@ -2,11 +2,13 @@ import {
   BookOpen,
   CalendarDays,
   ClipboardCheck,
+  FileClock,
   History,
   LayoutDashboard,
   LogOut,
   Receipt,
   ShieldCheck,
+  Users,
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
@@ -24,22 +26,23 @@ interface NavItem {
   shortLabel: string
   to: string
   icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
-  managerOnly?: boolean
 }
 
-const ALL_NAV_ITEMS: NavItem[] = [
+const EMPLOYEE_NAV_ITEMS: NavItem[] = [
   { label: 'Overview', shortLabel: 'Overview', to: '/', icon: LayoutDashboard },
   { label: 'My Leave', shortLabel: 'Leave', to: '/leaves', icon: CalendarDays },
   { label: 'My Expenses', shortLabel: 'Expenses', to: '/expenses', icon: Receipt },
   { label: 'Request History', shortLabel: 'History', to: '/history', icon: History },
   { label: 'Company Policies', shortLabel: 'Policies', to: '/policies', icon: BookOpen },
-  {
-    label: 'Approvals',
-    shortLabel: 'Approvals',
-    to: '/approvals',
-    icon: ClipboardCheck,
-    managerOnly: true,
-  },
+]
+
+const MANAGER_NAV_ITEMS: NavItem[] = [
+  { label: 'Overview', shortLabel: 'Overview', to: '/', icon: LayoutDashboard },
+  { label: 'Approval Inbox', shortLabel: 'Inbox', to: '/approvals', icon: ClipboardCheck },
+  { label: 'Team', shortLabel: 'Team', to: '/team', icon: Users },
+  { label: 'Request History', shortLabel: 'History', to: '/history', icon: History },
+  { label: 'Audit Trail', shortLabel: 'Audit', to: '/audit', icon: FileClock },
+  { label: 'Company Policies', shortLabel: 'Policies', to: '/policies', icon: BookOpen },
 ]
 
 interface NavbarProps {
@@ -64,9 +67,7 @@ export function Navbar({
   const navigate = useNavigate()
   const { user, logout } = useAuth()
 
-  const visibleNavItems = ALL_NAV_ITEMS.filter(
-    (item) => !item.managerOnly || user?.role === 'MANAGER',
-  )
+  const visibleNavItems = user?.role === 'MANAGER' ? MANAGER_NAV_ITEMS : EMPLOYEE_NAV_ITEMS
 
   function handleLogout() {
     logout()
@@ -168,7 +169,7 @@ export function Navbar({
       </nav>
 
       {/* Mobile Bottom Floating Dock Bar */}
-      <div className="md:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[350px] max-w-[94vw]">
+      <div className="md:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[360px] max-w-[95vw]">
         <div className="flex items-center justify-between bg-white/85 dark:bg-[#1a1a1a]/85 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.15)] border border-black/5 dark:border-white/10 rounded-[32px] p-1.5 w-full transition-colors duration-200">
           {visibleNavItems.map((item) => {
             const Icon = item.icon
@@ -182,12 +183,12 @@ export function Navbar({
                 className={`group relative flex items-center justify-center h-10 rounded-[24px] transition-colors duration-150 overflow-hidden ${
                   isActive
                     ? 'px-3 bg-black/10 dark:bg-white/15 gap-1.5'
-                    : 'w-10 hover:bg-black/5 dark:hover:bg-white/5'
+                    : 'w-9 hover:bg-black/5 dark:hover:bg-white/5'
                 }`}
               >
                 <motion.div layout className="shrink-0 flex items-center justify-center">
                   <Icon
-                    size={17}
+                    size={16}
                     strokeWidth={isActive ? 2.2 : 1.75}
                     className={
                       isActive

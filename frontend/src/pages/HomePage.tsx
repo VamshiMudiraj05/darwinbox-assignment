@@ -5,11 +5,14 @@ import {
   BookOpen,
   CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
+  FileClock,
   Receipt,
   RefreshCw,
   Users,
   Wallet,
+  XCircle,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
@@ -22,9 +25,18 @@ import { MonoBadge } from '@/components/ui/MonoBadge'
 import { useAuth } from '@/context/auth-context'
 import { formatPaiseToInr } from '@/lib/money'
 import { buildUnifiedRequestRows, type UnifiedRequestType } from '@/lib/request-history'
-import { useAssignedTeamQuery } from '@/services/auth'
-import { useMyExpensesQuery } from '@/services/expenses'
-import { useLeaveBalanceQuery, useMyLeavesQuery } from '@/services/leaves'
+import { useManagerAuditQuery } from '@/services/audit'
+import {
+  useMyExpensesQuery,
+  usePendingExpensesQuery,
+  useTeamExpensesQuery,
+} from '@/services/expenses'
+import {
+  useLeaveBalanceQuery,
+  useMyLeavesQuery,
+  usePendingLeavesQuery,
+  useTeamLeavesQuery,
+} from '@/services/leaves'
 
 function statusVariant(status: string) {
   if (status === 'APPROVED') return 'success'
@@ -32,14 +44,306 @@ function statusVariant(status: string) {
   return 'warning'
 }
 
-export function HomePage() {
+function ManagerOverview() {
   const { user } = useAuth()
-  const isManager = user?.role === 'MANAGER'
+  const pendingLeavesQuery = usePendingLeavesQuery(true)
+  const pendingExpensesQuery = usePendingExpensesQuery(true)
+  const teamLeavesQuery = useTeamLeavesQuery(true)
+  const teamExpensesQuery = useTeamExpensesQuery(true)
+  const auditQuery = useManagerAuditQuery(true)
 
+  const [selected, setSelected] = useState<{ id: string; type: UnifiedRequestType } | null>(null)
+  const [bannerMessage, setBannerMessage] = useState<string | null>(null)
+
+  const pendingLeaves = pendingLeavesQuery.data ?? []
+  const pendingExpenses = pendingExpensesQuery.data ?? []
+  const allTeamLeaves = teamLeavesQuery.data ?? []
+  const allTeamExpenses = teamExpensesQuery.data ?? []
+  const recentActivity = (auditQuery.data ?? []).slice(0, 6)
+
+  const approvedCount =
+    allTeamLeaves.filter((item) => item.status === 'APPROVED').length +
+    allTeamExpenses.filter((item) => item.status === 'APPROVED').length
+  const rejectedCount =
+    allTeamLeaves.filter((item) => item.status === 'REJECTED').length +
+    allTeamExpenses.filter((item) => item.status === 'REJECTED').length
+
+  const totalPendingExpensePaise = pendingExpenses.reduce(
+    (sum, claim) => sum + claim.total_amount_paise,
+    0,
+  )
+
+  const pendingQueue = buildUnifiedRequestRows(pendingLeaves, pendingExpenses).slice(0, 5)
+  const isLoading =
+    pendingLeavesQuery.isLoading ||
+    pendingExpensesQuery.isLoading ||
+    teamLeavesQuery.isLoading ||
+    teamExpensesQuery.isLoading
+  const hasError =
+    pendingLeavesQuery.isError ||
+    pendingExpensesQuery.isError ||
+    teamLeavesQuery.isError ||
+    teamExpensesQuery.isError
+
+  function refreshManagerData() {
+    void pendingLeavesQuery.refetch()
+    void pendingExpensesQuery.refetch()
+    void teamLeavesQuery.refetch()
+    void teamExpensesQuery.refetch()
+    void auditQuery.refetch()
+  }
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow={`Manager Overview • ${user?.department ?? 'Team Governance'}`}
+        title={`Welcome back, ${user?.full_name ?? 'Manager'}`}
+        description={`${user?.designation ?? ''} • ${user?.employee_id ?? ''} • Scoped strictly to your directly assigned employees`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/approvals">
+              <Button variant="rose" size="sm">
+                <ClipboardCheck className="h-3.5 w-3.5" />
+                <span>Open Approval Inbox</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+            <Link to="/team">
+              <Button variant="outline" size="sm">
+                <Users className="h-3.5 w-3.5" />
+                <span>View Team</span>
+              </Button>
+            </Link>
+            <Link to="/audit">
+              <Button variant="outline" size="sm">
+                <FileClock className="h-3.5 w-3.5" />
+                <span>Audit Trail</span>
+              </Button>
+            </Link>
+          </div>
+        }
+      />
+
+      {bannerMessage ? (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-xs sm:text-sm text-emerald-700 dark:text-emerald-300"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{bannerMessage}</span>
+        </div>
+      ) : null}
+
+      {hasError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs sm:text-sm text-red-700 dark:text-red-300"
+        >
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>Some manager metrics could not be loaded.</span>
+          </span>
+          <Button type="button" variant="outline" size="sm" onClick={refreshManagerData}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Retry</span>
+          </Button>
+        </div>
+      ) : null}
+
+      {/* Manager KPI Strip */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <DashedCard delay={0.03}>
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[11px] text-amber-600 dark:text-amber-400">
+              PENDING LEAVES
+            </span>
+            <CalendarDays className="h-4 w-4 text-amber-500" />
+          </div>
+          <div className="mt-3 text-2xl font-bold text-foreground">
+            {pendingLeavesQuery.isLoading ? '—' : pendingLeaves.length}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">Awaiting manager decision</p>
+        </DashedCard>
+
+        <DashedCard delay={0.06}>
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[11px] text-[#c2185b] dark:text-[#f3b9c8]">
+              PENDING EXPENSES
+            </span>
+            <Receipt className="h-4 w-4 text-[#c2185b] dark:text-[#f3b9c8]" />
+          </div>
+          <div className="mt-3 text-2xl font-bold text-foreground">
+            {pendingExpensesQuery.isLoading ? '—' : pendingExpenses.length}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">Claims &gt; INR 1,500</p>
+        </DashedCard>
+
+        <DashedCard delay={0.09}>
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+              APPROVED REQUESTS
+            </span>
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+          </div>
+          <div className="mt-3 text-2xl font-bold text-foreground">
+            {teamLeavesQuery.isLoading || teamExpensesQuery.isLoading ? '—' : approvedCount}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">Leave &amp; expense approvals</p>
+        </DashedCard>
+
+        <DashedCard delay={0.12}>
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[11px] text-muted-foreground">REJECTED REQUESTS</span>
+            <XCircle className="h-4 w-4 text-red-500" />
+          </div>
+          <div className="mt-3 text-2xl font-bold text-foreground">
+            {teamLeavesQuery.isLoading || teamExpensesQuery.isLoading ? '—' : rejectedCount}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">Declined with remarks</p>
+        </DashedCard>
+
+        <DashedCard delay={0.15}>
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[11px] text-muted-foreground">
+              PENDING EXPENSE TOTAL
+            </span>
+            <Wallet className="h-4 w-4 text-[#c2185b] dark:text-[#f3b9c8]" />
+          </div>
+          <div className="mt-3 text-xl font-bold text-[#c2185b] dark:text-[#f3b9c8]">
+            {pendingExpensesQuery.isLoading ? '—' : formatPaiseToInr(totalPendingExpensePaise)}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">Pending team claim value</p>
+        </DashedCard>
+      </div>
+
+      {/* Pending Queue + Recent Team Activity */}
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="lg:col-span-7">
+          <DashedCard delay={0.18} className="p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-black/5 dark:border-white/10">
+              <div>
+                <MonoBadge className="mb-1.5">Action Required</MonoBadge>
+                <h2 className="font-instrument text-2xl font-semibold text-foreground">
+                  Pending Approval Queue
+                </h2>
+              </div>
+              <Link to="/approvals">
+                <Button variant="outline" size="sm">
+                  <span>Full Inbox</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            </div>
+
+            {isLoading ? (
+              <p className="py-6 text-sm text-muted-foreground">Loading pending queue...</p>
+            ) : pendingQueue.length > 0 ? (
+              <div className="divide-y divide-black/5 dark:divide-white/8 pt-2">
+                {pendingQueue.map((row) => (
+                  <div
+                    key={`${row.type}-${row.id}`}
+                    onClick={() => setSelected({ id: row.id, type: row.type })}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] px-2 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <MonoBadge>{row.type}</MonoBadge>
+                        <span className="text-sm font-semibold text-foreground">
+                          {row.employeeName ?? row.employeeId}
+                        </span>
+                        {row.department ? (
+                          <Badge variant="secondary">{row.department}</Badge>
+                        ) : null}
+                      </div>
+                      <p className="text-xs text-muted-foreground line-clamp-1">{row.title}</p>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="font-mono text-xs font-semibold text-[#c2185b] dark:text-[#f3b9c8]">
+                        {row.amountOrDays}
+                      </span>
+                      <Badge variant="warning">PENDING</Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="py-6 text-sm text-muted-foreground">
+                No pending requests awaiting your approval.
+              </p>
+            )}
+          </DashedCard>
+        </div>
+
+        <div className="lg:col-span-5">
+          <DashedCard delay={0.22} className="p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-black/5 dark:border-white/10">
+              <div>
+                <MonoBadge className="mb-1.5">Audit Feed</MonoBadge>
+                <h2 className="font-instrument text-2xl font-semibold text-foreground">
+                  Recent Team Activity
+                </h2>
+              </div>
+              <Link to="/audit">
+                <Button variant="outline" size="sm">
+                  <span>Full Audit</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            </div>
+
+            {auditQuery.isLoading ? (
+              <p className="py-6 text-sm text-muted-foreground">Loading team activity...</p>
+            ) : recentActivity.length > 0 ? (
+              <div className="space-y-3 pt-4">
+                {recentActivity.map((log) => (
+                  <div
+                    key={log.id}
+                    className="rounded-xl border border-black/8 dark:border-white/10 bg-black/[0.015] dark:bg-white/[0.025] p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <MonoBadge>{log.request_type}</MonoBadge>
+                        <span className="font-semibold text-foreground">{log.action}</span>
+                      </div>
+                      <Badge variant={log.actor_type === 'SYSTEM' ? 'outline' : 'secondary'}>
+                        {log.actor_type}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-muted-foreground">
+                      {log.employee_name ?? 'Team member'} • Actor:{' '}
+                      <strong className="text-foreground">
+                        {log.actor_name ?? log.actor_type}
+                      </strong>
+                    </p>
+                    <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                      {new Date(log.created_at).toLocaleString()}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="py-6 text-sm text-muted-foreground">No recent team activity yet.</p>
+            )}
+          </DashedCard>
+        </div>
+      </div>
+
+      <RequestDetailModal
+        requestId={selected?.id ?? null}
+        requestType={selected?.type ?? null}
+        canReview={true}
+        onDecisionSuccess={(msg) => setBannerMessage(msg)}
+        onClose={() => setSelected(null)}
+      />
+    </div>
+  )
+}
+
+function EmployeeOverview() {
+  const { user } = useAuth()
   const balanceQuery = useLeaveBalanceQuery()
   const myLeavesQuery = useMyLeavesQuery()
   const myExpensesQuery = useMyExpensesQuery()
-  const teamQuery = useAssignedTeamQuery(Boolean(isManager))
 
   const [selectedRequest, setSelectedRequest] = useState<{
     id: string
@@ -67,9 +371,6 @@ export function HomePage() {
     void balanceQuery.refetch()
     void myLeavesQuery.refetch()
     void myExpensesQuery.refetch()
-    if (isManager) {
-      void teamQuery.refetch()
-    }
   }
 
   return (
@@ -93,13 +394,6 @@ export function HomePage() {
                 <span>Submit Expense</span>
               </Button>
             </Link>
-            {isManager ? (
-              <Link to="/approvals">
-                <Button variant="outline" size="sm">
-                  <span>Approval Queue</span>
-                </Button>
-              </Link>
-            ) : null}
           </div>
         }
       />
@@ -130,11 +424,7 @@ export function HomePage() {
             <CalendarDays className="h-4 w-4 text-[#c2185b] dark:text-[#f3b9c8]" />
           </div>
           <div className="mt-3 text-2xl font-bold text-foreground">
-            {balanceQuery.isLoading
-              ? '—'
-              : balance
-                ? `${balance.available_days}d`
-                : '0d'}
+            {balanceQuery.isLoading ? '—' : balance ? `${balance.available_days}d` : '0d'}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             Of {balance?.total_allocated_days ?? 0} allocated days
@@ -300,56 +590,6 @@ export function HomePage() {
         </div>
       </div>
 
-      {/* Manager Team Section */}
-      {isManager ? (
-        <DashedCard delay={0.25} className="p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-black/5 dark:border-white/10">
-            <div>
-              <MonoBadge className="mb-1.5">Manager RBAC Scope</MonoBadge>
-              <h2 className="font-instrument text-2xl font-semibold text-foreground">
-                Assigned Direct Reports
-              </h2>
-            </div>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Users className="h-4 w-4 text-[#c2185b] dark:text-[#f3b9c8]" />
-              <span>{teamQuery.data?.length ?? 0} assigned employees</span>
-            </div>
-          </div>
-
-          {teamQuery.isLoading ? (
-            <p className="pt-4 text-sm text-muted-foreground">Loading assigned team...</p>
-          ) : teamQuery.data && teamQuery.data.length > 0 ? (
-            <div className="grid gap-3 sm:grid-cols-3 pt-4">
-              {teamQuery.data.map((member, index) => (
-                <div
-                  key={member.id}
-                  className="rounded-xl border border-black/8 dark:border-white/10 bg-black/[0.015] dark:bg-white/[0.025] p-4"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <MonoBadge variant="sequence">
-                      {String(index + 1).padStart(2, '0')}
-                    </MonoBadge>
-                    <Badge variant="secondary">{member.department}</Badge>
-                  </div>
-                  <p className="mt-3 text-sm font-semibold text-foreground">{member.full_name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {member.employee_id} • {member.designation}
-                  </p>
-                  {member.leave_balance ? (
-                    <p className="mt-2 font-mono text-[11px] text-[#c2185b] dark:text-[#f3b9c8]">
-                      Leave Available: {member.leave_balance.available_days}/
-                      {member.leave_balance.total_allocated_days} days
-                    </p>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="pt-4 text-sm text-muted-foreground">No direct reports assigned.</p>
-          )}
-        </DashedCard>
-      ) : null}
-
       <RequestDetailModal
         requestId={selectedRequest?.id ?? null}
         requestType={selectedRequest?.type ?? null}
@@ -357,4 +597,9 @@ export function HomePage() {
       />
     </div>
   )
+}
+
+export function HomePage() {
+  const { user } = useAuth()
+  return user?.role === 'MANAGER' ? <ManagerOverview /> : <EmployeeOverview />
 }

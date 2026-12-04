@@ -35,8 +35,10 @@ export function fetchPendingLeaves(): Promise<LeaveRequestItem[]> {
   return apiClient.get<LeaveRequestItem[]>('/leaves/pending')
 }
 
-export function fetchTeamLeaves(): Promise<LeaveRequestItem[]> {
-  return apiClient.get<LeaveRequestItem[]>('/leaves/team')
+export function fetchTeamLeaves(employeeId?: string): Promise<LeaveRequestItem[]> {
+  return apiClient.get<LeaveRequestItem[]>('/leaves/team', {
+    params: employeeId ? { employee_id: employeeId } : undefined,
+  })
 }
 
 export function fetchLeaveDetail(leaveId: string): Promise<LeaveRequestDetail> {
@@ -93,10 +95,10 @@ export function usePendingLeavesQuery(enabled: boolean) {
   })
 }
 
-export function useTeamLeavesQuery(enabled: boolean) {
+export function useTeamLeavesQuery(enabled: boolean, employeeId?: string) {
   return useQuery({
-    queryKey: teamLeavesQueryKey,
-    queryFn: fetchTeamLeaves,
+    queryKey: [...teamLeavesQueryKey, employeeId ?? 'all'],
+    queryFn: () => fetchTeamLeaves(employeeId),
     enabled,
   })
 }
@@ -129,6 +131,7 @@ export function useApproveLeaveMutation() {
       void queryClient.invalidateQueries({ queryKey: ['leaves'] })
       void queryClient.invalidateQueries({ queryKey: ['users', 'team'] })
       void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
+      void queryClient.invalidateQueries({ queryKey: ['audit'] })
     },
   })
 }
@@ -142,6 +145,7 @@ export function useRejectLeaveMutation() {
       void queryClient.invalidateQueries({ queryKey: ['leaves'] })
       void queryClient.invalidateQueries({ queryKey: ['users', 'team'] })
       void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
+      void queryClient.invalidateQueries({ queryKey: ['audit'] })
     },
   })
 }
