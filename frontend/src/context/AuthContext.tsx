@@ -35,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginMutation = useMutation({
     mutationFn: loginWithCredentials,
     onSuccess: (response) => {
+      queryClient.clear()
       setAccessToken(response.access_token)
       setToken(response.access_token)
       queryClient.setQueryData(currentUserQueryKey, response.user)
@@ -44,8 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     clearAccessToken()
     setToken(null)
-    queryClient.removeQueries({ queryKey: ['auth'] })
-    queryClient.removeQueries({ queryKey: ['users'] })
+    queryClient.clear()
   }, [queryClient])
 
   const value = useMemo<AuthContextValue>(() => {

@@ -13,8 +13,18 @@ import { useTheme } from '@/hooks/use-theme'
 import { ApiError } from '@/lib/api-client'
 import { DEMO_ACCOUNTS, type DemoAccountOption } from '@/services/auth'
 
+const MANAGER_ONLY_ROUTES = ['/approvals', '/team', '/audit'] as const
+
+function safeRedirectForRole(rawPath: string | undefined, role: string | undefined): string {
+  const path = rawPath || '/'
+  if (role !== 'MANAGER' && MANAGER_ONLY_ROUTES.some((prefix) => path.startsWith(prefix))) {
+    return '/'
+  }
+  return path
+}
+
 export function LoginPage() {
-  const { isAuthenticated, login, isLoggingIn } = useAuth()
+  const { isAuthenticated, user, login, isLoggingIn } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
@@ -25,18 +35,17 @@ export function LoginPage() {
   const [selectedDemoId, setSelectedDemoId] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  const redirectTo =
-    (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '/'
+  const requestedRedirect = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
 
   if (isAuthenticated) {
-    return <Navigate to={redirectTo} replace />
+    return <Navigate to={safeRedirectForRole(requestedRedirect, user?.role)} replace />
   }
 
   async function submitCredentials(targetEmail: string, targetPassword: string) {
     setErrorMessage(null)
     try {
-      await login({ email: targetEmail.trim(), password: targetPassword })
-      navigate(redirectTo, { replace: true })
+      const response = await login({ email: targetEmail.trim(), password: targetPassword })
+      navigate(safeRedirectForRole(requestedRedirect, response.user.role), { replace: true })
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMessage(err.message)
