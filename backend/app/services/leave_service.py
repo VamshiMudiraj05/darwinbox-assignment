@@ -19,6 +19,7 @@ from app.policies.leave_policy import (
 )
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.leave_repository import LeaveRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.auth import LeaveBalanceSummary
 from app.schemas.leave import (
     AuditLogResponse,
@@ -40,6 +41,7 @@ class LeaveService:
         self.db = db
         self.leaves = LeaveRepository(db)
         self.audits = AuditRepository(db)
+        self.users = UserRepository(db)
         self.policy = LeavePolicyEngine()
 
     def _begin_write_transaction(self) -> None:
@@ -213,8 +215,22 @@ class LeaveService:
         self,
         manager: User,
         status: RequestStatus | None = None,
+        employee_id: str | None = None,
     ) -> list[LeaveRequestResponse]:
-        items = self.leaves.list_for_manager(manager.id, status=status)
+        if employee_id is not None:
+            target = self.users.get_by_id_with_balance(employee_id)
+            if target is None:
+                raise NotFoundException(
+                    message="Employee not found.",
+                    code="USER_NOT_FOUND",
+                )
+            AuthorizationService.assert_can_view_employee_profile(actor=manager, target=target)
+
+        items = self.leaves.list_for_manager(
+            manager.id,
+            status=status,
+            employee_id=employee_id,
+        )
         return [LeaveRequestResponse.model_validate(item) for item in items]
 
     def get_leave_detail(
@@ -253,8 +269,15 @@ class LeaveService:
             for log in logs
         ]
 
+        balance = self.leaves.get_balance_by_employee_id(leave.employee_id)
+        employee_balance = LeaveBalanceSummary.model_validate(balance) if balance else None
+
         base_data = LeaveRequestResponse.model_validate(leave).model_dump()
-        return LeaveRequestDetailResponse(**base_data, audit_logs=audit_responses)
+        return LeaveRequestDetailResponse(
+            **base_data,
+            employee_balance=employee_balance,
+            audit_logs=audit_responses,
+        )
 
     def approve_leave(
         self,
@@ -317,6 +340,12 @@ class LeaveService:
                         f"This request is already {leave.status}."
                     ),
                     code="LEAVE_ALREADY_PROCESSED",
+                )
+
+            if target_status == RequestStatus.REJECTED and not (manager_remarks or "").strip():
+                raise PolicyViolationException(
+                    message="A reason is required when rejecting a leave request.",
+                    code="REJECTION_REASON_REQUIRED",
                 )
 
             # Lock balance row before transitioning

@@ -137,6 +137,7 @@ class ExpenseRepository(BaseRepository[ExpenseClaim]):
         self,
         manager_id: str,
         status: RequestStatus | None = None,
+        employee_id: str | None = None,
     ) -> list[ExpenseClaim]:
         stmt = (
             select(ExpenseClaim)
@@ -148,6 +149,8 @@ class ExpenseRepository(BaseRepository[ExpenseClaim]):
             )
             .where(User.manager_id == manager_id, User.is_active.is_(True))
         )
+        if employee_id is not None:
+            stmt = stmt.where(ExpenseClaim.employee_id == employee_id)
         if status is not None:
             stmt = stmt.where(ExpenseClaim.status == status.value)
         stmt = stmt.order_by(ExpenseClaim.submitted_at.desc())

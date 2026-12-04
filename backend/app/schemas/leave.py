@@ -3,6 +3,7 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import LeaveType
+from app.schemas.auth import LeaveBalanceSummary
 
 
 class LeavePreviewRequest(BaseModel):
@@ -81,6 +82,8 @@ class AuditLogResponse(BaseModel):
     actor_id: str | None = None
     actor_type: str
     actor_name: str | None = None
+    employee_code: str | None = None
+    employee_name: str | None = None
     action: str
     previous_status: str | None = None
     new_status: str
@@ -109,6 +112,7 @@ class LeaveRequestResponse(BaseModel):
 
 
 class LeaveRequestDetailResponse(LeaveRequestResponse):
-    """Leave request details including full chronological audit trail."""
+    """Leave request details including employee balance and chronological audit trail."""
 
+    employee_balance: LeaveBalanceSummary | None = None
     audit_logs: list[AuditLogResponse] = Field(default_factory=list)

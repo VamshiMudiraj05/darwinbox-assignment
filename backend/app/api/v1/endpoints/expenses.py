@@ -86,10 +86,15 @@ def list_pending_expense_claims(
 )
 def list_team_expense_claims(
     status_filter: RequestStatus | None = Query(default=None, alias="status"),
+    employee_id: str | None = Query(default=None),
     manager: User = Depends(require_manager),
     db: Session = Depends(get_db),
 ) -> list[ExpenseClaimResponse]:
-    return ExpenseService(db=db).list_team_claims_for_manager(manager, status=status_filter)
+    return ExpenseService(db=db).list_team_claims_for_manager(
+        manager,
+        status=status_filter,
+        employee_id=employee_id,
+    )
 
 
 @router.get(
