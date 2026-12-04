@@ -1,0 +1,9 @@
+{
+  "name": "policyflow-backend",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PolicyFlow FastAPI backend dev runner",
+  "scripts": {
+    "dev": "node -e \"const {spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path');const py=['.venv/Scripts/python.exe','.venv/bin/python'].find(p=>fs.existsSync(path.resolve(p)))||'python';const child=spawn(py,['-m','uvicorn','app.main:app','--reload','--host','127.0.0.1','--port','8000'],{stdio:'inherit'});child.on('exit',c=>process.exit(c??0));\""
+  }
+}
