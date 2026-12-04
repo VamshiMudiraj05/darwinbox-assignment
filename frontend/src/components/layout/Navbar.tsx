@@ -27,9 +27,9 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { label: 'Overview', to: '/', icon: LayoutDashboard },
-  { label: 'Leave', icon: CalendarDays, upcoming: true },
+  { label: 'Leave', to: '/leaves', icon: CalendarDays },
   { label: 'Expenses', icon: Receipt, upcoming: true },
-  { label: 'Approvals', icon: ClipboardCheck, upcoming: true },
+  { label: 'Approvals', to: '/approvals', icon: ClipboardCheck },
   { label: 'Audit', icon: FileClock, upcoming: true },
 ]
 
@@ -97,11 +97,17 @@ export function Navbar({
         className="hidden md:flex fixed top-4 right-8 lg:right-10 z-50 items-center gap-5 bg-white/75 dark:bg-[#111111]/75 backdrop-blur-md px-5 py-2 rounded-full border border-black/5 dark:border-white/10 shadow-sm"
       >
         {navItems.map((item) => {
-          if (item.upcoming || !item.to) {
+          const isManagerOnly = item.to === '/approvals'
+          const isUnavailable = item.upcoming || !item.to || (isManagerOnly && user?.role !== 'MANAGER')
+          if (isUnavailable) {
             return (
               <span
                 key={item.label}
-                title="Scheduled for upcoming implementation phase"
+                title={
+                  isManagerOnly
+                    ? 'Manager role required'
+                    : 'Scheduled for upcoming implementation phase'
+                }
                 className="text-sm font-medium text-gray-400 dark:text-white/35 cursor-not-allowed select-none"
               >
                 {item.label}
@@ -113,7 +119,7 @@ export function Navbar({
           return (
             <NavLink
               key={item.label}
-              to={item.to}
+              to={item.to!}
               className={`group relative font-medium text-sm transition-colors duration-150 ${
                 isActive
                   ? 'text-black dark:text-white'
@@ -169,14 +175,21 @@ export function Navbar({
         <div className="flex items-center justify-between bg-white/85 dark:bg-[#1a1a1a]/85 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.15)] border border-black/5 dark:border-white/10 rounded-[32px] p-1.5 w-full transition-colors duration-200">
           {navItems.map((item) => {
             const Icon = item.icon
-            const isActive = Boolean(item.to && location.pathname === item.to)
+            const isManagerOnly = item.to === '/approvals'
+            const isUnavailable =
+              item.upcoming || !item.to || (isManagerOnly && user?.role !== 'MANAGER')
+            const isActive = Boolean(!isUnavailable && item.to && location.pathname === item.to)
 
-            if (item.upcoming || !item.to) {
+            if (isUnavailable) {
               return (
                 <span
                   key={item.label}
-                  aria-label={`${item.label} (Phase 3+)`}
-                  title="Scheduled for upcoming implementation phase"
+                  aria-label={`${item.label} (Unavailable)`}
+                  title={
+                    isManagerOnly
+                      ? 'Manager role required'
+                      : 'Scheduled for upcoming implementation phase'
+                  }
                   className="flex items-center justify-center h-10 w-10 rounded-[24px] text-black/25 dark:text-white/25 cursor-not-allowed"
                 >
                   <Icon size={17} strokeWidth={1.75} />
@@ -187,7 +200,7 @@ export function Navbar({
             return (
               <NavLink
                 key={item.label}
-                to={item.to}
+                to={item.to!}
                 aria-label={item.label}
                 className={`group relative flex items-center justify-center h-10 rounded-[24px] transition-colors duration-150 overflow-hidden ${
                   isActive

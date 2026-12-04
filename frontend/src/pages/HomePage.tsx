@@ -1,4 +1,5 @@
-import { CalendarDays, Database, RefreshCw, Server, Shield, Users } from 'lucide-react'
+import { ArrowRight, CalendarDays, Database, RefreshCw, Server, Shield, Users } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -24,15 +25,31 @@ export function HomePage() {
         title={`Welcome, ${user?.full_name ?? 'User'}`}
         description={`${user?.designation ?? ''} • ${user?.department ?? ''} (${user?.employee_id ?? ''})`}
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void refetch()}
-            disabled={isFetching}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-            Refresh Health
-          </Button>
+          <div className="flex items-center gap-2">
+            <Link to="/leaves">
+              <Button variant="rose" size="sm">
+                <CalendarDays className="h-3.5 w-3.5" />
+                <span>Manage Leave</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+            {isManager ? (
+              <Link to="/approvals">
+                <Button variant="outline" size="sm">
+                  <span>Approval Queue</span>
+                </Button>
+              </Link>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+              Refresh Health
+            </Button>
+          </div>
         }
       />
 
