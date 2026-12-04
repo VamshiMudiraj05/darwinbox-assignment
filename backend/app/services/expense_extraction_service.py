@@ -498,11 +498,6 @@ class GeminiExpenseExtractor:
         if not api_key:
             raise AIProviderUnavailableError("Gemini API key is not configured.")
 
-        endpoint = (
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.settings.gemini_model}:generateContent"
-        )
-
         # Privacy boundary: send ONLY reference_date and untrusted expense text.
         # Never send employee identity, JWTs, DB records, or policy thresholds.
         system_instruction = (
@@ -545,27 +540,61 @@ class GeminiExpenseExtractor:
             },
         }
 
+        candidate_models = list(
+            dict.fromkeys(
+                [
+                    self.settings.gemini_model,
+                    "gemini-3.1-flash-lite",
+                    "gemini-2.5-flash-lite",
+                    "gemini-flash-latest",
+                ]
+            )
+        )
+        headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
+
+        response: httpx.Response | None = None
+        last_http_error: httpx.HTTPError | None = None
+
         try:
-            if self.http_client is not None:
-                response = self.http_client.post(
-                    endpoint,
-                    headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-                    json=request_body,
-                    timeout=self.settings.gemini_timeout_seconds,
+            for idx, model_name in enumerate(candidate_models):
+                endpoint = (
+                    "https://generativelanguage.googleapis.com/v1beta/models/"
+                    f"{model_name}:generateContent"
                 )
-            else:
-                with httpx.Client(timeout=self.settings.gemini_timeout_seconds) as client:
-                    response = client.post(
+                if self.http_client is not None:
+                    response = self.http_client.post(
                         endpoint,
-                        headers={
-                            "x-goog-api-key": api_key,
-                            "Content-Type": "application/json",
-                        },
+                        headers=headers,
                         json=request_body,
+                        timeout=self.settings.gemini_timeout_seconds,
                     )
-            response.raise_for_status()
+                else:
+                    with httpx.Client(timeout=self.settings.gemini_timeout_seconds) as client:
+                        response = client.post(
+                            endpoint,
+                            headers=headers,
+                            json=request_body,
+                        )
+                if response.status_code in (404, 503) and idx + 1 < len(candidate_models):
+                    logger.warning(
+                        "Gemini model unavailable; trying fallback model",
+                        extra={
+                            "extra_fields": {
+                                "model": model_name,
+                                "status_code": response.status_code,
+                            }
+                        },
+                    )
+                    continue
+                response.raise_for_status()
+                break
         except httpx.HTTPError as exc:
-            raise AIProviderUnavailableError(f"Gemini request failed: {exc}") from exc
+            last_http_error = exc
+
+        if response is None or last_http_error is not None:
+            raise AIProviderUnavailableError(
+                f"Gemini request failed: {last_http_error}"
+            ) from last_http_error
 
         try:
             payload = response.json()

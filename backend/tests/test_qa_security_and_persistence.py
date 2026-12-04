@@ -364,6 +364,56 @@ def test_input_length_limits_sqli_and_untrusted_ai_outputs(
     assert outcome.result.clarification_required is True
     assert outcome.result.items == []
 
+    # Deprecated 404 model name automatically retries supported fallback models
+    def mock_404_then_ok(request: httpx.Request) -> httpx.Response:
+        if "gemini-2.5-flash:" in str(request.url):
+            return httpx.Response(404, json={"error": {"code": 404}})
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": json.dumps(
+                                        {
+                                            "items": [
+                                                {
+                                                    "category": "TRAVEL",
+                                                    "expense_date": "2026-12-04",
+                                                    "amount": "400.00",
+                                                }
+                                            ],
+                                            "warnings": [],
+                                            "clarification_required": False,
+                                        }
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    fallback_settings = Settings(
+        gemini_api_key="dummy-test-key",
+        gemini_model="gemini-2.5-flash",
+        environment="test",
+    )
+    fallback_extractor = GeminiExpenseExtractor(
+        settings=fallback_settings,
+        http_client=httpx.Client(transport=httpx.MockTransport(mock_404_then_ok)),
+    )
+    fallback_outcome = ExpenseExtractionService(
+        settings=fallback_settings,
+        ai_provider=fallback_extractor,
+    ).extract("Spent Rs 400 on cab today.", reference_date=date(2026, 12, 4))
+    assert fallback_outcome.extractor_used == "gemini"
+    assert len(fallback_outcome.result.items) == 1
+    assert str(fallback_outcome.result.items[0].amount) == "400.00"
+
 
 def test_atomic_transaction_rollback_on_failure(
     client: TestClient,
