@@ -1,0 +1,15 @@
+{
+  "name": "policyflow-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PolicyFlow — Enterprise Leave & Expense Management Monorepo",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "node -e \"const {spawn}=require('node:child_process');const p=require('node:path');const fs=require('node:fs');const b=p.resolve('backend');const py=[p.join(b,'.venv','Scripts','python.exe'),p.join(b,'.venv','bin','python')].find(x=>fs.existsSync(x))||'python';spawn(py,['-m','uvicorn','app.main:app','--reload','--host','127.0.0.1','--port','8000'],{cwd:b,stdio:'inherit'});\"",
+    "build": "npm --prefix frontend run build",
+    "lint": "npm --prefix frontend run lint",
+    "test:frontend": "npm --prefix frontend test"
+  }
+}

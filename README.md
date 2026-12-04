@@ -59,6 +59,16 @@ Enterprise Employee Self-Service (ESS) application built with a modular FastAPI 
 
 ## Local Setup & Running
 
+### Quick Start (Both Frontend & Backend)
+
+From the repository root, after completing the one-time backend and frontend dependency setup below:
+
+```powershell
+npm run dev
+```
+
+This starts both the FastAPI backend (`http://127.0.0.1:8000`) and Vite frontend (`http://localhost:5173`) together in one terminal.
+
 ### 1. Backend (FastAPI)
 
 ```powershell
