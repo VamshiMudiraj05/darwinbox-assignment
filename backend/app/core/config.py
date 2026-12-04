@@ -45,7 +45,7 @@ class Settings(BaseSettings):
 
     # Optional Gemini API integration (backend-only)
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.1-flash-lite"
     gemini_timeout_seconds: float = 10.0
 
     @field_validator("cors_origins", mode="before")
