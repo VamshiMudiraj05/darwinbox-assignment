@@ -12,8 +12,8 @@ export function AppShell() {
   return (
     <div className="relative min-h-screen flex flex-col bg-background text-foreground">
       {/* Subtle vamshionweb radial blush & grid backdrop */}
-      <div className="pointer-events-none fixed inset-0 bg-radial-blush opacity-80" />
-      <div className="pointer-events-none fixed inset-0 bg-project-grid opacity-55" />
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-radial-blush opacity-80" />
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-project-grid opacity-55" />
 
       <Navbar
         theme={theme}
@@ -23,7 +23,7 @@ export function AppShell() {
         isHealthError={isError}
       />
 
-      <main className="relative z-10 flex-1 pt-8 md:pt-10 pb-24 md:pb-16 px-4 sm:px-6 lg:px-8">
+      <main className="relative flex-1 pt-8 md:pt-10 pb-24 md:pb-16 px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-6xl">
           <Outlet />
         </div>

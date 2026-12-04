@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   AlertCircle,
   CalendarDays,
@@ -475,7 +476,7 @@ export function RequestDetailModal({
     return null
   }
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs"
       role="dialog"
@@ -491,6 +492,7 @@ export function RequestDetailModal({
         onDecisionSuccess={onDecisionSuccess}
         onClose={onClose}
       />
-    </div>
+    </div>,
+    document.body,
   )
 }
