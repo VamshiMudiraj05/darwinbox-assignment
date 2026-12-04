@@ -90,9 +90,13 @@ export function LoginPage() {
 
       {/* Main Content */}
       <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 items-center px-6 py-8">
-        <div className="grid w-full gap-8 lg:grid-cols-12 lg:items-start">
+        <div
+          className={`grid w-full gap-8 lg:items-start ${
+            env.enableDemoAccounts ? 'lg:grid-cols-12' : 'max-w-md mx-auto'
+          }`}
+        >
           {/* Left: Enterprise Login Card */}
-          <div className="lg:col-span-5">
+          <div className={env.enableDemoAccounts ? 'lg:col-span-5' : 'w-full'}>
             <DashedCard className="p-6 sm:p-8 shadow-soft">
               <div className="space-y-2 mb-6">
                 <MonoBadge>JWT Authentication</MonoBadge>
@@ -184,8 +188,9 @@ export function LoginPage() {
           </div>
 
           {/* Right: Assessment Demo Account Selector */}
-          <div className="lg:col-span-7">
-            <DashedCard delay={0.08} className="p-6 sm:p-8">
+          {env.enableDemoAccounts ? (
+            <div className="lg:col-span-7">
+              <DashedCard delay={0.08} className="p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
                 <div>
                   <div className="flex items-center gap-2 mb-1.5">
@@ -267,8 +272,9 @@ export function LoginPage() {
                 accounts are seeded explicitly via <code className="font-mono">python -m app.db.seed</code>{' '}
                 for local/assessment evaluation only and are never auto-reset on server startup.
               </div>
-            </DashedCard>
-          </div>
+              </DashedCard>
+            </div>
+          ) : null}
         </div>
       </main>
     </div>
